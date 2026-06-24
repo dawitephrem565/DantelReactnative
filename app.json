@@ -43,6 +43,14 @@
           }
         }
       ],
+      [
+        "expo-build-properties",
+        {
+          "ios": {
+            "useModularHeaders": true
+          }
+        }
+      ],
       "expo-build-properties",
       "@react-native-firebase/auth",
       "expo-web-browser",
