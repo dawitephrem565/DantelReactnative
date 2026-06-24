@@ -1,0 +1,155 @@
+{
+  "project_info": {
+    "project_number": "733904599357",
+    "firebase_url": "https://adey-dc43b.firebaseio.com",
+    "project_id": "adey-dc43b",
+    "storage_bucket": "adey-dc43b.appspot.com"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:733904599357:android:0770b7f0da1a9bcaf7ed54",
+        "android_client_info": {
+          "package_name": "com.filenber.Pulto"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "733904599357-5alfsnsc4aqt8gphej264trjsnc1k979.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.filenber.Pulto",
+            "certificate_hash": "7656b64f93ab724e282a53ecd7f5354da20b3072"
+          }
+        },
+        {
+          "client_id": "733904599357-d1oipnvjse975ult60ve5m7ofb7itinc.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.filenber.Pulto",
+            "certificate_hash": "98234bcfe7aa012ca9ee65a5253354f3c04cf852"
+          }
+        },
+        {
+          "client_id": "733904599357-h4o9krridt8vlf1jk9hdo796d15vqbai.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.filenber.Pulto",
+            "certificate_hash": "7e7a50bb2f6c30c8d33e5ed06d8204add83aa5bd"
+          }
+        },
+        {
+          "client_id": "733904599357-hv0b1jqvscqdk4lnnbq6o2pds0nrv3on.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.filenber.Pulto",
+            "certificate_hash": "548c997cee60db956d42be7cee41ba4daa67c98d"
+          }
+        },
+        {
+          "client_id": "733904599357-v5kp4j5ugs3ifftdqrgrl9tsdbl2kg0k.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.filenber.Pulto",
+            "certificate_hash": "9bbb3186b2189ef16d8f272bdab59362c395cbb4"
+          }
+        },
+        {
+          "client_id": "733904599357-aq8m8ahbik8co433nv9a3pe71fbu9s8f.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBiE2Gw6LXtLw0dxU4diOASfoh5B4_z5qk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "733904599357-aq8m8ahbik8co433nv9a3pe71fbu9s8f.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "733904599357-5a7di12c5btqoriful9ke42lkf05g3ng.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.filenber.pulto"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:733904599357:android:7badbbe188c8c8f7f7ed54",
+        "android_client_info": {
+          "package_name": "com.filenber.pulto"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "733904599357-7icfjkvo7t8mgir5j14hi8tkpqqsl53r.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.filenber.pulto",
+            "certificate_hash": "9bbb3186b2189ef16d8f272bdab59362c395cbb4"
+          }
+        },
+        {
+          "client_id": "733904599357-fg2j79a9lij7j72ue1f1d0fhp97j68cg.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.filenber.pulto",
+            "certificate_hash": "7e7a50bb2f6c30c8d33e5ed06d8204add83aa5bd"
+          }
+        },
+        {
+          "client_id": "733904599357-fj6t7t34207s2nqtp4fi5lcv41t6ek1v.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.filenber.pulto",
+            "certificate_hash": "548c997cee60db956d42be7cee41ba4daa67c98d"
+          }
+        },
+        {
+          "client_id": "733904599357-ppthjq0r35vce6h39np7bejep0bfk1t4.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.filenber.pulto",
+            "certificate_hash": "7656b64f93ab724e282a53ecd7f5354da20b3072"
+          }
+        },
+        {
+          "client_id": "733904599357-aq8m8ahbik8co433nv9a3pe71fbu9s8f.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBiE2Gw6LXtLw0dxU4diOASfoh5B4_z5qk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "733904599357-aq8m8ahbik8co433nv9a3pe71fbu9s8f.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "733904599357-5a7di12c5btqoriful9ke42lkf05g3ng.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.filenber.pulto"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

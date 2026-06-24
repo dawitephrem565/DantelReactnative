@@ -1,0 +1,289 @@
+create table public.users (
+  id text not null default (gen_random_uuid ())::text,
+  email text not null,
+  phone text null,
+  password_hash text null,
+  full_name text not null,
+  role public.user_role not null default 'client'::user_role,
+  avatar_url text null,
+  bio text null,
+  address text null,
+  city text null,
+  country text null,
+  business_name text null,
+  tax_number text null,
+  bank_account jsonb null,
+  is_active boolean null default true,
+  is_verified boolean null default false,
+  verification_token text null,
+  referred_by text null,
+  referral_code text null,
+  vehicle_type text null,
+  license_plate text null,
+  is_available boolean null default true,
+  created_at timestamp with time zone null default now(),
+  updated_at timestamp with time zone null default now(),
+  last_login_at timestamp with time zone null,
+  is_salesperson boolean null default false,
+  is_partner boolean null default false,
+  is_owner boolean null default false,
+  partner_tc_accepted_at timestamp with time zone null,
+  first_affiliate_share_at timestamp with time zone null,
+  fcm_token text null,
+  telegram_id bigint null,
+  business_id uuid null,
+  auth_id uuid null,
+  computed_role text null default 'pending'::text,
+  trial_started_at timestamp with time zone null,
+  is_trial_active boolean null default false,
+  username text null,
+  constraint users_pkey primary key (id),
+  constraint users_auth_id_key unique (auth_id),
+  constraint users_email_key unique (email),
+  constraint users_phone_key unique (phone),
+  constraint users_referral_code_key unique (referral_code),
+  constraint users_telegram_id_key unique (telegram_id),
+  constraint users_referred_by_fkey foreign KEY (referred_by) references users (id),
+  constraint fk_users_business foreign KEY (business_id) references businesses (id) on delete set null
+) TABLESPACE pg_default;
+
+create index IF not exists idx_users_email on public.users using btree (email) TABLESPACE pg_default;
+
+create index IF not exists idx_users_phone on public.users using btree (phone) TABLESPACE pg_default;
+
+create index IF not exists idx_users_role on public.users using btree (role) TABLESPACE pg_default;
+
+create index IF not exists idx_users_referral_code on public.users using btree (referral_code) TABLESPACE pg_default;
+
+create index IF not exists idx_users_is_active on public.users using btree (is_active) TABLESPACE pg_default
+where
+  (is_active = true);
+
+create index IF not exists idx_users_business_id on public.users using btree (business_id) TABLESPACE pg_default;
+
+create index IF not exists idx_users_telegram_id on public.users using btree (telegram_id) TABLESPACE pg_default;
+
+create trigger trigger_update_users_timestamp BEFORE
+update on users for EACH row
+execute FUNCTION update_users_timestamp ();
+
+create trigger update_users_timestamp BEFORE
+update on users for EACH row
+execute FUNCTION update_updated_at_column ();
+
+
+
+
+
+
+
+
+create table public.stock (
+  id uuid not null default extensions.uuid_generate_v4 (),
+  product_id uuid null,
+  business_id uuid null,
+  quantity_on_hand integer null default 0,
+  reorder_level integer null default 10,
+  last_modified timestamp without time zone null default now(),
+  created_at timestamp without time zone null default now(),
+  constraint stock_pkey primary key (id),
+  constraint stock_business_id_fkey foreign KEY (business_id) references businesses (id) on delete CASCADE,
+  constraint stock_product_id_fkey foreign KEY (product_id) references stock_products (id) on delete CASCADE
+) TABLESPACE pg_default;
+
+create index IF not exists idx_stock_business_id on public.stock using btree (business_id) TABLESPACE pg_default;
+
+create index IF not exists idx_stock_product_id on public.stock using btree (product_id) TABLESPACE pg_default;
+
+create trigger trigger_audit_stock
+after
+update on stock for EACH row
+execute FUNCTION audit_stock_change ();
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+create table public.stock_products (
+  id uuid not null default extensions.uuid_generate_v4 (),
+  business_id uuid null,
+  name character varying(255) not null,
+  description text null,
+  sku character varying(100) null,
+  unit_price numeric(10, 2) not null,
+  cost_price numeric(10, 2) not null default 0.00,
+  min_allowed_price numeric(10, 2) not null default 0.00,
+  unit_of_measure character varying(50) null,
+  category character varying(100) null,
+  image_url character varying(500) null,
+  is_active boolean null default true,
+  created_at timestamp without time zone null default now(),
+  updated_at timestamp without time zone null default now(),
+  constraint stock_products_pkey primary key (id),
+  constraint stock_products_sku_key unique (sku),
+  constraint stock_products_business_id_fkey foreign KEY (business_id) references businesses (id) on delete CASCADE
+) TABLESPACE pg_default;
+
+create index IF not exists idx_stock_products_business_id on public.stock_products using btree (business_id) TABLESPACE pg_default;
+
+create trigger trigger_update_stock_products_timestamp BEFORE
+update on stock_products for EACH row
+execute FUNCTION update_stock_products_timestamp ();
+
+
+
+
+
+
+
+
+
+
+
+
+
+create table public.businesses (
+  id uuid not null default extensions.uuid_generate_v4 (),
+  owner_id text null,
+  name character varying(255) null,
+  description text null,
+  phone character varying(20) null,
+  email character varying(255) null,
+  address text null,
+  city character varying(100) null,
+  country character varying(100) null default 'Ethiopia'::character varying,
+  currency character varying(3) null default 'ETB'::character varying,
+  logo_url character varying(500) null,
+  is_active boolean null default true,
+  created_at timestamp without time zone null default now(),
+  updated_at timestamp without time zone null default now(),
+  constraint businesses_pkey primary key (id),
+  constraint businesses_owner_id_fkey foreign KEY (owner_id) references users (id) on delete set null
+) TABLESPACE pg_default;
+
+create index IF not exists idx_businesses_owner_id on public.businesses using btree (owner_id) TABLESPACE pg_default;
+
+create trigger trigger_update_businesses_timestamp BEFORE
+update on businesses for EACH row
+execute FUNCTION update_businesses_timestamp ();
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+create table public.sales (
+  id uuid not null default extensions.uuid_generate_v4 (),
+  business_id uuid null,
+  salesperson_id text null,
+  product_id uuid null,
+  quantity integer not null,
+  unit_price numeric(10, 2) not null,
+  total_amount numeric(10, 2) not null,
+  payment_method character varying(50) null,
+  price_status character varying(20) null default 'good'::character varying,
+  customer_name character varying(255) null,
+  customer_phone character varying(20) null,
+  notes text null,
+  created_at timestamp without time zone null default now(),
+  updated_at timestamp without time zone null default now(),
+  constraint sales_pkey primary key (id),
+  constraint sales_business_id_fkey foreign KEY (business_id) references businesses (id) on delete CASCADE,
+  constraint sales_product_id_fkey foreign KEY (product_id) references stock_products (id) on delete set null,
+  constraint sales_salesperson_id_fkey foreign KEY (salesperson_id) references users (id),
+  constraint sales_payment_method_check check (
+    (
+      (payment_method)::text = any (
+        (
+          array[
+            'cash'::character varying,
+            'card'::character varying,
+            'bank_transfer'::character varying,
+            'mobile_money'::character varying
+          ]
+        )::text[]
+      )
+    )
+  ),
+  constraint sales_price_status_check check (
+    (
+      (price_status)::text = any (
+        (
+          array[
+            'good'::character varying,
+            'bad'::character varying,
+            'rejected'::character varying
+          ]
+        )::text[]
+      )
+    )
+  )
+) TABLESPACE pg_default;
+
+create index IF not exists idx_sales_business_id on public.sales using btree (business_id) TABLESPACE pg_default;
+
+create index IF not exists idx_sales_created_at on public.sales using btree (created_at) TABLESPACE pg_default;
+
+create trigger trigger_audit_sale
+after INSERT on sales for EACH row
+execute FUNCTION audit_sale_creation ();
+
+create trigger trigger_decrement_stock
+after INSERT on sales for EACH row
+execute FUNCTION decrement_stock_on_sale ();
+
+create trigger trigger_update_sales_timestamp BEFORE
+update on sales for EACH row
+execute FUNCTION update_sales_timestamp ();4
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+I have tried the whole flow using the exising but not working Act like A google like product developer and expert in bot do this by giving me mini app page and the telegram webhook by reviewing the above codes but I need this flow to be workable 'When users first time click start button it will pop up registre the user and pop up inline buttons like 'are you salesman' or 'merchant'buttons  and when the user clicked one of like merchant button change the person status to owner and if the salesman button is clicked change the status of sales,Then when user clicked merchant and status changes it will return Dear merchant you are now registered as merchant to start click this mini app button . it will attach inline mini app when it is opend it will open a mini app with first time if the person is merchant invite to clcike 7 days free trial button and when it click start the mini app will close and congradulation you can start adddin products with line button add products and view my stock button and when the merchant click the add products button it will ask to upload product image and when the merchant upload it save it the image in supabase and after saving ask a product name and when product name is filled with validation number is not allowed and when it is filled take it and save it and replay okay this 'name of the product' is saved and ask what is the sourcing price of the product and the merchant will replay the amount in numbers not alphabetics and when sourciing price is saved ask the selling price which your sales man see to sell kind of message when the merchant replay this answer they should have to fill the selling price which has to be above the sourcing price if not replay please make sure the selling price is not below the sourcing price kind of message then ask stock amount in number which is not alphabetics and after saving this whole steps stock is registered successfully with inline button add product and view stock inline button the add product is used to add naother product again the view will open and show the registered products in the mini app. IN the mini app the merchants can see there posted products with there userId of telegram filtered and each products with product iamge , stock amount, selling price , sourcing amount product informatio card and also in the top tool bar show the username of the merchant with add sales man button and when add sales man button clicked pop up and list a registered sales  there telegram usernames and when merchant select one it will pop up confirmantion with message this person will be your sales man and can sell your product and kind of message and when it is clicked ok the bot will send message to the selected sales man that this merchant mentioning the username has selected you to be sales man congradutaiton with inline button view shop button and when view shop button is clcike it will show the list of the merchant products with sold button (this sold button will be avaliable for the merchant also) when sold button is clicked it will pop up the how much did you sell it and number of product in quanitiy when then filled and clicked pay it will ask cash or mobile banking, cash it will say successfully sold and send message to the merchant that this product is sold this quantity with selling price which is sold amount. and deduct from stock automatically when the mobile banking clicked it will ask the recipet number and and okay pressed the same thing goes to the merchant message . but the sales man can;t see add salesman button in above toolbar. 

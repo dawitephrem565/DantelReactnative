@@ -2,19 +2,27 @@
   "expo": {
     "name": "Dantel",
     "slug": "Dantel",
-    "version": "1.0.0",
+    "version": "1.6.6",
     "orientation": "portrait",
-    "icon": "./assets/images/icon.png",
+    "icon": "./assets/images/ios_app_icon_production/screen.png",
     "scheme": "dantel",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/images/ios_app_icon_production/screen.png",
+      "bundleIdentifier": "com.filenber.Pulto",
+      "googleServicesFile": "./GoogleService-Info.plist",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
+      "package": "com.filenber.Pulto",
+      "googleServicesFile": "./google-services.json",
+      "versionCode": 213,
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/images/android-icon-foreground.png",
-        "backgroundImage": "./assets/images/android-icon-background.png",
+        "backgroundColor": "#005c8f",
+        "foregroundImage": "./assets/images/android_adaptive_foreground_production/screen.png",
+        "backgroundImage": "./assets/images/a_solid_high_resolution_1080x1080_square_of_pure_deep_ocean_blue_005c8f._no/screen.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false
@@ -30,15 +38,26 @@
         {
           "backgroundColor": "#208AEF",
           "android": {
-            "image": "./assets/images/splash-icon.png",
+            "image": "./assets/images/dantel-logo.png",
             "imageWidth": 76
           }
         }
-      ]
+      ],
+      "expo-build-properties",
+      "@react-native-firebase/auth",
+      "expo-web-browser",
+      "expo-sharing",
+      "expo-image"
     ],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "a7bed19e-eb0d-4fe9-a25b-f627203524c1"
+      }
     }
   }
 }
