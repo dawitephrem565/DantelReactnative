@@ -1,5 +1,5 @@
 import ShippingBottomSheet from '@/components/ui/ShippingBottomSheet';
-import { useLanguage } from '@/context/LanguageContext'; // IMPORTED LANGUAGE HOOK SYSTEM
+import { useLanguage } from '@/context/LanguageContext';
 import { useNavigation } from '@/context/NavigationContext';
 import { useShipping } from '@/context/ShippingContext';
 import { supabase } from '@/lib/supabaseClient';
@@ -19,8 +19,9 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
+
 let auth: any = null;
 let firestore: any = null;
 if (RNPlatform.OS !== 'web') {
@@ -40,9 +41,10 @@ const ETHIOPIAN_LOCATIONS = [
 ];
 
 export default function CheckoutScreen() {
+  const insets = useSafeAreaInsets();
   const { selectedProduct, goBack } = useNavigation();
   const { shippingInfo } = useShipping();
-  const { t } = useLanguage(); // DECLARED CONTEXT HOOK POINTER FOR TRANSLATIONS
+  const { t } = useLanguage();
 
   const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>('standard');
   const [quantity] = useState(1);
@@ -68,9 +70,10 @@ export default function CheckoutScreen() {
   const [showLocationPicker, setShowLocationPicker] = useState(false);
   const [currentUsername, setCurrentUsername] = useState<string>('');
   const [currentAffiliatePhone, setCurrentAffiliatePhone] = useState<string>('');
-  // NEW WEBVIEW STATES
+
   const [chapaUrl, setChapaUrl] = useState<string | null>(null);
   const [showWebView, setShowWebView] = useState(false);
+
   useEffect(() => {
     let isMounted = true;
     const fetchUserData = async () => {
@@ -111,6 +114,126 @@ export default function CheckoutScreen() {
     return digitsOnly.length >= 9 ? digitsOnly.slice(-9) : digitsOnly;
   };
 
+  const proceedWithOrder = async () => {
+    try {
+      setLoading(true);
+      const isOrderingForSelf = checkoutMode === 'for_me';
+
+      let finalPurchaserName = '';
+      let finalPurchaserPhone = '';
+      let formattedAddressString = '';
+
+      if (isOrderingForSelf) {
+        finalPurchaserName = (shippingInfo?.fullName || 'Dantel Customer').trim();
+        const rawUserPhone = currentAffiliatePhone || shippingInfo?.phone || '';
+        finalPurchaserPhone = rawUserPhone.startsWith('0') ? `+251${rawUserPhone.slice(1)}` : rawUserPhone;
+        formattedAddressString = `${shippingInfo?.city || 'Addis Ababa'} (${shippingInfo?.areaName || ''})`.trim();
+      } else {
+        finalPurchaserName = recipientName.trim();
+        const rawRecipientPhone = recipientPhone;
+        finalPurchaserPhone = rawRecipientPhone.startsWith('0') ? `+251${rawRecipientPhone.slice(1)}` : rawRecipientPhone;
+        const locationText = selectedLocation === 'Other' ? customLocation.trim() : selectedLocation;
+        formattedAddressString = `${locationText}, ${recipientArea}`.trim();
+      }
+
+      const shippingAddressObject = {
+        address: formattedAddressString
+      };
+
+      const productCommissionValue = isOrderingForSelf ? null : currentCommission.toFixed(2);
+      const affiliateNameValue = isOrderingForSelf ? null : (currentUsername || 'Unknown');
+      const affiliatePhoneValue = isOrderingForSelf ? null : (currentAffiliatePhone || 'N/A');
+      const sharedFromTag = isOrderingForSelf ? 'in_app_order' : 'order_for_others';
+
+      const calculatedSubtotal = basePrice * quantity;
+      const parsedTotalAmount = isOrderingForSelf ? (basePrice * quantity) : (resellPriceNum * quantity + SHIPPING_FEES.standard);
+
+      const timestamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+      const randomSeed = Math.floor(1000 + Math.random() * 9000);
+      const generatedOrderNumber = `ORD-${timestamp}-${randomSeed}`;
+      const generatedTxRef = `TX-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
+
+      const uid = (typeof auth !== 'undefined' && auth && auth()) ? auth().currentUser?.uid : null;
+
+      const { error: dbError } = await supabase
+        .from('orders')
+        .insert([
+          {
+            order_number: generatedOrderNumber,
+            client_id: uid || null,
+            status: 'pending',
+            subtotal: calculatedSubtotal.toFixed(2),
+            tax_amount: '0.00',
+            shipping_amount: SHIPPING_FEES.standard.toFixed(2),
+            discount_amount: '0.00',
+            total_amount: parsedTotalAmount.toFixed(2),
+            shipping_address: shippingAddressObject,
+            purchaser_address: shippingAddressObject,
+            shared_from: sharedFromTag,
+            tx_ref: generatedTxRef,
+            dantel_profit: '0.00',
+            product_commission: productCommissionValue,
+            product_price: basePrice.toFixed(2),
+            affiliate_name: affiliateNameValue,
+            affiliate_phone_number: affiliatePhoneValue,
+            product_id: selectedProduct.id,
+            product_image: selectedProduct.product_image || '',
+            quantity: quantity.toString(),
+            purchaser_name: finalPurchaserName,
+            purchaser_phone_number: finalPurchaserPhone,
+            data_source: 'supabase'
+          }
+        ]);
+
+      if (dbError) {
+        console.error("Database schema alignment exception details:", dbError);
+        throw dbError;
+      }
+
+      if (isOrderingForSelf) {
+        const nameParts = finalPurchaserName.split(/\s+/);
+        const firstNamePayload = nameParts[0] || 'Dantel';
+        const lastNamePayload = nameParts.slice(1).join(' ') || 'Customer';
+        const userEmail = (typeof auth !== 'undefined' && auth && auth()) ? auth().currentUser?.email : 'customer@dantel.org';
+
+        const response = await fetch('https://api.chapa.co/v1/transaction/initialize', {
+          method: 'POST',
+          headers: {
+            'Authorization': 'Bearer CHASECK-37vDeE44xN4ArCAy4Ugsdzp3TP8EdO9q',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            amount: parsedTotalAmount.toFixed(2),
+            currency: 'ETB',
+            email: userEmail || 'customer@dantel.org',
+            first_name: firstNamePayload,
+            last_name: lastNamePayload,
+            tx_ref: generatedTxRef,
+            return_url: 'https://dantel.org/confimedpayment',
+            customization: {
+              title: selectedProduct.product_name.substring(0, 16),
+              description: 'Dantel App Direct Checkout'
+            }
+          }),
+        });
+
+        const resData = await response.json();
+        if (resData.status === 'success' && resData.data?.checkout_url) {
+          setChapaUrl(resData.data.checkout_url);
+          setShowWebView(true);
+        } else {
+          alert('Gateway Error: ' + (resData.message || 'Payment initialization failure'));
+        }
+      } else {
+        setShowSuccess(true);
+      }
+    } catch (err: any) {
+      alert(`Order Processing Failed: ${err.message}`);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handlePaymentProcessing = async () => {
     if (checkoutMode === 'for_me') {
       if (!shippingInfo || !shippingInfo.fullName || !shippingInfo.phone) {
@@ -136,56 +259,6 @@ export default function CheckoutScreen() {
     await proceedWithOrder();
   };
 
-  const proceedWithOrder = async () => {
-    try {
-      setLoading(true);
-      const isOrderingForSelf = checkoutMode === 'for_me';
-
-      // 1. Prepare Data
-      const finalPurchaserName = isOrderingForSelf ? (shippingInfo?.fullName || "Customer") : recipientName;
-      const generatedTxRef = `TX-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
-      const parsedTotalAmount = isOrderingForSelf ? (basePrice * quantity) : (resellPriceNum * quantity + SHIPPING_FEES.standard);
-
-      // 2. Database Insert
-      const { error: dbError } = await supabase.from('orders').insert([{ /* ... your insert object ... */ }]);
-      if (dbError) throw dbError;
-
-      // 3. Initialize Chapa
-      if (isOrderingForSelf) {
-        const response = await fetch('https://api.chapa.co/v1/transaction/initialize', {
-          method: 'POST',
-          headers: {
-            'Authorization': 'Bearer CHASECK-37vDeE44xN4ArCAy4Ugsdzp3TP8EdO9q',
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            amount: parsedTotalAmount.toFixed(2),
-            currency: 'ETB',
-            email: 'customer@dantel.org',
-            first_name: finalPurchaserName.split(' ')[0] || 'Dantel',
-            last_name: finalPurchaserName.split(' ')[1] || 'User',
-            tx_ref: generatedTxRef,
-            return_url: 'https://dantel.org/confimedpayment',
-          }),
-        });
-
-        const resData = await response.json();
-        if (resData.status === 'success' && resData.data?.checkout_url) {
-          setChapaUrl(resData.data.checkout_url);
-          setShowWebView(true); // Open the WebView Modal
-        } else {
-          alert('Gateway Error: ' + resData.message);
-        }
-      } else {
-        setShowSuccess(true);
-      }
-    } catch (err: any) {
-      alert(`Error: ${err.message}`);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const incrementCommission = () => setResellPriceStr((resellPriceNum + 50).toString());
   const decrementCommission = () => {
     if (resellPriceNum - 50 >= basePrice) setResellPriceStr((resellPriceNum - 50).toString());
@@ -197,7 +270,7 @@ export default function CheckoutScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.wrapper}>
+    <View style={styles.wrapper}>
       <Modal visible={showWebView} animationType="slide">
         <SafeAreaView style={{ flex: 1 }}>
           <View style={{ height: 50, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 15 }}>
@@ -218,17 +291,17 @@ export default function CheckoutScreen() {
           )}
         </SafeAreaView>
       </Modal>
-      <View style={styles.header}>
+
+      {/* Toolbar Container using Top Insets Safety Margins */}
+      <View style={[styles.header, { paddingTop: insets.top || 16 }]}>
         <TouchableOpacity style={styles.backBtn} onPress={() => goBack()} activeOpacity={0.7}>
           <Ionicons name="arrow-back" size={22} color="#0F172A" />
         </TouchableOpacity>
-        {/* Localization Hook for Title */}
         <Text style={styles.headerTitle}>{t('checkout')}</Text>
         <View style={{ width: 40 }} />
       </View>
 
       <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
-        {/* Progress Stepper Localized Labels */}
         <View style={styles.stepperContainer}>
           <View style={styles.stepItem}>
             <View style={[styles.stepCircle, styles.stepCircleActive]}>
@@ -248,7 +321,6 @@ export default function CheckoutScreen() {
           </View>
         </View>
 
-        {/* Mode Selector Toggle Localized Labels */}
         <View style={styles.segmentedControl}>
           <TouchableOpacity
             style={[styles.segmentBtn, checkoutMode === 'for_me' && styles.segmentBtnActive]}
@@ -315,10 +387,6 @@ export default function CheckoutScreen() {
               <View style={styles.summaryRow}>
                 <Text style={styles.summaryLabel}>{t('subtotal')}</Text>
                 <Text style={styles.summaryValue}>{t('birr')} {productPrice.toLocaleString()}</Text>
-              </View>
-              <View style={[styles.summaryRow, { display: 'none' }]}>
-                <Text style={styles.summaryLabel}>{t('shipping_fee')}</Text>
-                <Text style={styles.summaryValue}>{t('birr')} {shippingFee.toLocaleString()}</Text>
               </View>
               <View style={styles.divider} />
               <View style={styles.summaryRow}>
@@ -426,10 +494,9 @@ export default function CheckoutScreen() {
             </View>
           </View>
         )}
-        <View style={{ height: 120 }} />
+        <View style={{ height: 140 }} />
       </ScrollView>
 
-      {/* Area Picker Bottom Sheet Modal */}
       <Modal visible={showLocationPicker} animationType="slide" transparent={true}>
         <View style={styles.modalBackdrop}>
           <View style={styles.pickerModalSheet}>
@@ -461,17 +528,16 @@ export default function CheckoutScreen() {
         </View>
       </Modal>
 
-      {/* Action Button Localized Layout */}
-      <View style={styles.bottomBar}>
+      {/* Action Tray Using Dynamic Bottom Screen Padding to Guard Devices with Notches */}
+      <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, 16) }]}>
         <TouchableOpacity style={styles.completeBtn} activeOpacity={0.85} onPress={handlePaymentProcessing} disabled={loading}>
           {loading ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.completeBtnText}>{checkoutMode === 'for_me' ? t('pay_now') : t('order_now')}</Text>}
         </TouchableOpacity>
       </View>
 
-      {/* Success Modal Layout */}
       <Modal visible={showSuccess} animationType="fade" transparent={true}>
         <View style={styles.modalBackdrop}>
-          <View style={[styles.pickerModalSheet, { padding: 24, alignItems: 'center', height: 'auto', borderTopLeftRadius: 24, borderTopRightRadius: 24 }]}>
+          <View style={[styles.pickerModalSheet, { padding: 24, alignItems: 'center', height: 'auto', borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingBottom: Math.max(insets.bottom, 24) }]}>
             <Ionicons name="checkmark-circle" size={54} color="#22C55E" style={{ marginBottom: 14 }} />
             <Text style={{ fontSize: 18, fontWeight: '800', color: '#0F172A', marginBottom: 6 }}>{t('order_successfully_delivered')}</Text>
             <Text style={{ fontSize: 14, color: '#64748B', textAlign: 'center', marginBottom: 24 }}>
@@ -502,15 +568,15 @@ export default function CheckoutScreen() {
       </Modal>
 
       {showShippingSheet && <ShippingBottomSheet onClose={() => setShowShippingSheet(false)} />}
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   wrapper: { flex: 1, backgroundColor: '#FDFDFD' },
   container: { flex: 1 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: RNPlatform.OS === 'ios' ? 56 : 16, paddingBottom: 16, backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
-  backBtn: { width: 40, height: 40, justifyExpress: 'center' },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingBottom: 16, backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
+  backBtn: { width: 40, height: 40, justifyContent: 'center' },
   headerTitle: { fontSize: 20, fontWeight: '800', color: '#0D3859', letterSpacing: 1.5, textAlign: 'center' },
   stepperContainer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 40, marginTop: 16, marginBottom: 24 },
   stepItem: { alignItems: 'center' },
@@ -567,14 +633,14 @@ const styles = StyleSheet.create({
   dropdownSelectorBox: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderWidth: 1, borderColor: '#EDF2F7', borderRadius: 8, height: 48, paddingHorizontal: 12, backgroundColor: '#FFFFFF' },
   dropdownSelectorText: { fontSize: 14, color: '#0F172A', fontWeight: '500' },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.4)', justifyContent: 'flex-end' },
-  pickerModalSheet: { backgroundColor: '#FFFFFF', borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: '60%', paddingBottom: RNPlatform.OS === 'ios' ? 30 : 16 },
+  pickerModalSheet: { backgroundColor: '#FFFFFF', borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: '60%' },
   pickerHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, borderBottomWidth: 1, borderColor: '#F1F5F9' },
   pickerHeaderTitle: { fontSize: 16, fontWeight: '700', color: '#0F172A' },
   pickerItem: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 14, paddingHorizontal: 20, borderBottomWidth: 1, borderBottomColor: '#F8FAFC' },
   pickerItemActive: { backgroundColor: '#F0F7FF' },
   pickerItemText: { fontSize: 14, color: '#334155' },
   pickerItemTextActive: { color: '#0D3859', fontWeight: '700' },
-  bottomBar: { position: 'absolute', bottom: 0, left: 0, right: 0, paddingHorizontal: 20, paddingTop: 16, paddingBottom: RNPlatform.OS === 'ios' ? 34 : 16, backgroundColor: '#FFFFFF', borderTopWidth: 1, borderColor: '#E2E8F0' },
+  bottomBar: { position: 'absolute', bottom: 0, left: 0, right: 0, paddingHorizontal: 20, paddingTop: 16, backgroundColor: '#FFFFFF', borderTopWidth: 1, borderColor: '#E2E8F0' },
   completeBtn: { backgroundColor: '#0D3859', borderRadius: 24, height: 48, alignItems: 'center', justifyContent: 'center' },
   completeBtnText: { fontSize: 14, fontWeight: '700', color: '#FFFFFF' },
 });

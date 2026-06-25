@@ -36,7 +36,7 @@ export default {
   sign_in_apple: 'Sign in with Apple',
   no_account: "Don't have an account? ",
   create_account: 'Create account',
-  secured_by: 'SECURED BY PRECISION AUTH',
+  secured_by: 'Powered by Dantel',
 
   // HomeScreen
   search_products: 'Search products...',

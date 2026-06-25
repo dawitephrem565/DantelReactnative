@@ -1,18 +1,26 @@
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
-import { Platform } from 'react-native';
 import { createContext, ReactNode, useContext, useEffect, useState } from 'react';
+import { Platform } from 'react-native';
 
 // ⚡ Only import native Firebase on native platforms
 let auth: any = null;
 let GoogleSignin: any = null;
 let isSuccessResponse: any = null;
+let AppleAuthentication: any = null;
 
 if (Platform.OS !== 'web') {
   auth = require('@react-native-firebase/auth').default;
   const googleSignin = require('@react-native-google-signin/google-signin');
   GoogleSignin = googleSignin.GoogleSignin;
   isSuccessResponse = googleSignin.isSuccessResponse;
+  AppleAuthentication = require('expo-apple-authentication');
+
+  // Initialize Google Sign-In
+  GoogleSignin.configure({
+    webClientId: '733904599357-aq8m8ahbik8co433nv9a3pe71fbu9s8f.apps.googleusercontent.com', // Replace with your actual Web Client ID
+    iosClientId: '733904599357-aq8m8ahbik8co433nv9a3pe71fbu9s8f.apps.googleusercontent.com', // Replace with your actual iOS Client ID
+  });
 }
 
 WebBrowser.maybeCompleteAuthSession();
@@ -93,15 +101,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  // 3. Apple Sign-In Gateway Placeholder
+  // 3. Native Apple Sign-In
   const signInWithApple = async () => {
+    if (Platform.OS === 'web' || !auth || !AppleAuthentication) {
+      console.warn('Apple sign-in is not supported on web in this build.');
+      return;
+    }
     setLoading(true);
     try {
-      console.log('Initiating Apple OAuth...');
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-      setIsSignedIn(true);
-    } catch (error) {
-      console.error(error);
+      const isAvailable = await AppleAuthentication.isAvailableAsync();
+      if (!isAvailable) {
+        alert('Apple Sign-In is not available on this device.');
+        setLoading(false);
+        return;
+      }
+
+      const credential = await AppleAuthentication.signInAsync({
+        requestedScopes: [
+          AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
+          AppleAuthentication.AppleAuthenticationScope.EMAIL,
+        ],
+      });
+
+      if (credential.identityToken) {
+        const appleCredential = auth.AppleAuthProvider.credential(credential.identityToken);
+        await auth().signInWithCredential(appleCredential);
+      }
+    } catch (error: any) {
+      if (error.code !== 'ERR_REQUEST_CANCELED') {
+        console.error('Apple Sign-In failed:', error);
+      } else {
+        console.log('Apple Sign-In cancelled.');
+      }
     } finally {
       setLoading(false);
     }

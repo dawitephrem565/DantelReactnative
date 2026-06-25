@@ -10,8 +10,8 @@
     "ios": {
       "icon": "./assets/images/ios_app_icon_production/screen.png",
       "bundleIdentifier": "com.filenber.Pulto",
-      "buildNumber": "214",
-      "deploymentTarget": "14.0",
+      "buildNumber": "216",
+      "deploymentTarget": "15.0",
       "googleServicesFile": "./GoogleService-Info.plist",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
@@ -20,7 +20,7 @@
     "android": {
       "package": "com.filenber.Pulto",
       "googleServicesFile": "./google-services.json",
-      "versionCode": 214,
+      "versionCode": 216,
       "adaptiveIcon": {
         "backgroundColor": "#005c8f",
         "foregroundImage": "./assets/images/android_adaptive_foreground_production/screen.png"
@@ -36,9 +36,9 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#208AEF",
+          "backgroundColor": "#f4f7f9",
           "android": {
-            "image": "./assets/images/dantel-logo.png",
+            "image": "./assets/images/ios_app_icon_production/screen.png",
             "imageWidth": 76
           }
         }

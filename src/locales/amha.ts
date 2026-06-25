@@ -36,7 +36,7 @@ export default {
   sign_in_apple: 'በApple ይግቡ',
   no_account: 'መለያ የሌለዎት? ',
   create_account: 'መለያ ፍጠሩ',
-  secured_by: 'በፕሬሲዥን Auth ተጠብቋል',
+  secured_by: 'Powered by Dantel',
 
   // HomeScreen
   search_products: 'ምርቶችን ፈልጉ...',

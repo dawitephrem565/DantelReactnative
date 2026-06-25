@@ -91,10 +91,6 @@ export default function SignInScreen() {
             />
           </View>
 
-          <View style={styles.headerSubtitleRow}>
-            <Ionicons name="lock-closed" color={theme.primary} size={14} />
-            <Text style={[styles.headerSubtitle, { color: theme.onBackground }]}>{t('precision_checkout')}</Text>
-          </View>
 
           <Text style={[styles.title, { color: theme.onBackground }]}>{t('sign_in')}</Text>
           <Text style={[styles.subtitle, { color: theme.onSurfaceVariant }]}>{t('use_precision_account')}</Text>

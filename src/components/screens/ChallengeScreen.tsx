@@ -546,21 +546,23 @@ export default function ChallengeScreen() {
               </TouchableOpacity>
             </View>
 
-            <TouchableOpacity
-              activeOpacity={0.9}
-              onPress={handlePlaceOrder}
-              disabled={orderLoading}
-              style={[styles.orderNowButton, { backgroundColor: '#004c73' }]}
-            >
-              {orderLoading ? (
-                <ActivityIndicator color="#ffffff" />
-              ) : (
-                <>
-                  <Ionicons name="flash" size={16} color="#ffffff" style={{ marginRight: 6 }} />
-                  <Text style={styles.orderNowButtonText}>Order Now</Text>
-                </>
-              )}
-            </TouchableOpacity>
+            <SafeAreaView edges={['bottom']} style={{ width: '100%' }}>
+              <TouchableOpacity
+                activeOpacity={0.9}
+                onPress={handlePlaceOrder}
+                disabled={orderLoading}
+                style={[styles.orderNowButton, { backgroundColor: '#004c73' }]}
+              >
+                {orderLoading ? (
+                  <ActivityIndicator color="#ffffff" />
+                ) : (
+                  <>
+                    <Ionicons name="flash" size={16} color="#ffffff" style={{ marginRight: 6 }} />
+                    <Text style={styles.orderNowButtonText}>Order Now</Text>
+                  </>
+                )}
+              </TouchableOpacity>
+            </SafeAreaView>
           </View>
         </ScrollView>
 
@@ -598,7 +600,7 @@ export default function ChallengeScreen() {
           onRequestClose={handleCloseSuccessPopup}
         >
           <View style={styles.bottomSheetBackdrop}>
-            <View style={styles.bottomSheetContainer}>
+            <SafeAreaView edges={['bottom']} style={styles.bottomSheetContainer}>
               <View style={styles.bottomSheetDragHandle} />
 
               <View style={styles.successBadgeOuterCircle}>
@@ -651,7 +653,7 @@ export default function ChallengeScreen() {
               >
                 <Text style={styles.closeSheetActionText}>Close</Text>
               </TouchableOpacity>
-            </View>
+            </SafeAreaView>
           </View>
         </Modal>
       </SafeAreaView>

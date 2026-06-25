@@ -36,7 +36,7 @@ export default {
   sign_in_apple: 'Apple\'iin seeni',
   no_account: 'Herrega hin qabu? ',
   create_account: 'Herrega Uumi',
-  secured_by: 'PRECISION AUTH DHAAN TIKFAME',
+  secured_by: 'Powered by Dantel',
 
   // HomeScreen
   search_products: 'Meeshaalee barbaadi...',
