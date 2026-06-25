@@ -22,221 +22,251 @@ const ETHIOPIAN_LOCATIONS: Record<string, string[]> = {
     'Bahir Dar': ['Fasilo', 'Shum Abo', 'Sefene Selam', 'Tana'],
     'Dire Dawa': ['Dil-Chora', 'Magala', 'Kebele 02', 'Kebele 07']
 };
+
 interface StoreSetupProps {
     visible: boolean;
     onClose: () => void;
     onSetupComplete: (data: { storeId: string }) => void;
+    ownerId: string | null; // Receive identity from SellScreen container
 }
 
-export default function StoreSetupWorkflow({ visible, onClose, onSetupComplete }: StoreSetupProps) {
-    const [step, setStep] = useState(1);
+export default function StoreSetupWorkflow({
+    visible,
+    onClose,
+    onSetupComplete,
+    ownerId
+}: StoreSetupProps) {
+    const [currentStep, setCurrentStep] = useState(1);
     const [storeName, setStoreName] = useState('');
-    const [storeDescr, setStoreDescr] = useState('');
-    const [city, setCity] = useState('');
-    const [subCity, setSubCity] = useState('');
+    const [storeDescription, setStoreDescription] = useState('');
 
-    const [isCityPickerVisible, setIsCityPickerVisible] = useState(false);
-    const [isSubCityPickerVisible, setIsSubCityPickerVisible] = useState(false);
-    const [submitting, setSubmitting] = useState(false);
+    const [selectedCity, setSelectedCity] = useState('');
+    const [selectedSubCity, setSelectedSubCity] = useState('');
+    const [isCityPickerOpen, setIsCityPickerOpen] = useState(false);
+    const [isSubCityPickerOpen, setIsSubCityPickerOpen] = useState(false);
+
+    const [savingStore, setSavingStore] = useState(false);
 
     const handleNextStep = () => {
-        if (step === 1 && !storeName.trim()) {
-            alert('Please specify a valid name for your business storefront.');
+        if (currentStep === 1 && !storeName.trim()) {
+            alert('Please name your digital store display window.');
             return;
         }
-        setStep(2);
+        if (currentStep === 2 && (!selectedCity || !selectedSubCity)) {
+            alert('Please specify your localization fulfillment context.');
+            return;
+        }
+
+        if (currentStep < 3) {
+            setCurrentStep(prev => prev + 1);
+        } else {
+            executeDatabaseStoreCreation();
+        }
     };
 
-    const handleFinishSetup = async () => {
-        if (!city || !subCity) {
-            alert('Please populate your location metrics parameters before submission.');
+    const executeDatabaseStoreCreation = async () => {
+        // Resolve target identity context with a safe local bypass string if evaluating on a web browser 
+        let finalOwnerId = ownerId;
+
+        if (!finalOwnerId && Platform.OS === 'web') {
+            // Fallback development token string to bypass native authentication deadlocks locally
+            finalOwnerId = '00000000-0000-0000-0000-000000000000';
+        }
+
+        if (!finalOwnerId) {
+            alert('Authentication failure: Unassigned identity session context context token. Please sign in again.');
             return;
         }
 
+        setSavingStore(true);
         try {
-            setSubmitting(true);
-            const userObj = (await supabase.auth.getUser()).data.user;
-            if (!userObj) throw new Error('Unassigned identity authentication context.');
-
-            const storePayload = {
-                owner_id: userObj.id,
-                store_name: storeName.trim(),
-                store_description: storeDescr.trim(),
-                city: city,
-                sub_city: subCity,
-                created_at: new Date().toISOString()
-            };
-
             const { data, error } = await supabase
                 .from('stores')
-                .insert([storePayload])
+                .insert([{
+                    business_name: storeName.trim(),
+                    business_desc: storeDescription.trim(),
+                    address: selectedCity,
+                    // city: selectedCity,
+                    sub_city: selectedSubCity,
+                    //  contact_phone:userPhone,
+                    owner_id: finalOwnerId // Written utilizing the verified target wrapper ID reference
+                }])
                 .select('id')
                 .single();
 
             if (error) throw error;
 
-            alert('Business setup operations committed successfully.');
-            onSetupComplete({ storeId: data.id });
-            resetWorkflowState();
+            if (data) {
+                onSetupComplete({ storeId: data.id });
+                // Reset step execution tracker index context parameters cleanly upon completion
+                setCurrentStep(1);
+            }
         } catch (err: any) {
-            console.error(err);
-            alert(err.message || 'Data mutations processing error occurs on server integration nodes.');
+            console.error('Failure inside store record propagation layer:', err);
+            alert(err.message || 'Failed to create your display shop container mapping.');
         } finally {
-            setSubmitting(false);
+            setSavingStore(false);
         }
     };
 
-    const resetWorkflowState = () => {
-        setStep(1);
-        setStoreName('');
-        setStoreDescr('');
-        setCity('');
-        setSubCity('');
+    const handleCitySelect = (city: string) => {
+        setSelectedCity(city);
+        setSelectedSubCity(''); // Wipe old sub-city allocations
+        setIsCityPickerOpen(false);
     };
 
     return (
-        <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-            <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.modalCanvasContainer}>
-                <View style={styles.workflowHeaderStrip}>
-                    <TouchableOpacity onPress={onClose} disabled={submitting}>
-                        <MaterialIcons name="close" size={24} color="#1A202C" />
+        <Modal visible={visible} animationType="slide" transparent={false} onRequestClose={onClose}>
+            <KeyboardAvoidingView style={styles.workflowMainWrapperFrame} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+                <View style={styles.headerControlBarActionBar}>
+                    <TouchableOpacity onPress={onClose} disabled={savingStore}>
+                        <Feather name="x" size={24} color="#4A5568" />
                     </TouchableOpacity>
-                    <Text style={styles.workflowHeaderTitleLabel}>Store Configuration Setup</Text>
+                    <View style={styles.progressBarWrapperTrack}>
+                        <View style={[styles.progressBarFilledProgressPercentage, { width: `${(currentStep / 3) * 100}%` }]} />
+                    </View>
                     <View style={{ width: 24 }} />
                 </View>
 
-                <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 24 }} keyboardShouldPersistTaps="handled">
-                    {/* Progress Indicator Dots */}
-                    <View style={styles.stepIndicatorTrackerRow}>
-                        <View style={[styles.stepIndicatorBarItem, { backgroundColor: '#005C8A' }]} />
-                        <View style={[styles.stepIndicatorBarItem, { backgroundColor: step === 2 ? '#005C8A' : '#E2E8F0' }]} />
-                    </View>
-
-                    {step === 1 ? (
+                <ScrollView style={styles.scrollBodyContainer} keyboardShouldPersistTaps="handled">
+                    {currentStep === 1 && (
                         <View>
-                            <Text style={styles.stepTitleLabelString}>Tell us about your store</Text>
-                            <Text style={styles.stepSubtitleLabelString}>Choose a distinctive title identity and summary index tags for your display window platform layers.</Text>
+                            <Text style={styles.stepTitleLabelString}>Name Your Merchant Display Window</Text>
+                            <Text style={styles.stepSubtitleLabelString}>Choose a distinctive professional marketplace presence to face buyers.</Text>
 
-                            <Text style={styles.formInputFieldLabelHeader}>Store Name *</Text>
+                            <Text style={styles.formInputFieldLabelHeader}>Display Shop Title *</Text>
                             <TextInput
                                 style={styles.formTextInputFieldBoxWrapper}
-                                placeholder="e.g., Dave's Premium Tech Shop"
+                                placeholder="e.g. Dantel Electronics Hub"
                                 value={storeName}
                                 onChangeText={setStoreName}
-                                maxLength={40}
-                                {...Platform.select({ web: { outlineStyle: 'none' } as any })}
+                                editable={!savingStore}
                             />
 
-                            <Text style={styles.formInputFieldLabelHeader}>Description / Motto</Text>
+                            <Text style={styles.formInputFieldLabelHeader}>Store Description (Optional)</Text>
                             <TextInput
-                                style={[styles.formTextInputFieldBoxWrapper, { height: 90, textAlignVertical: 'top', paddingTop: 12 }]}
-                                placeholder="e.g., Authentic high-performance electronic appliances imports."
-                                value={storeDescr}
-                                onChangeText={setStoreDescr}
+                                style={[styles.formTextInputFieldBoxWrapper, { height: 100, textAlignVertical: 'top', paddingTop: 12 }]}
+                                placeholder="Tell customers what your display lists..."
+                                value={storeDescription}
+                                onChangeText={setStoreDescription}
                                 multiline
-                                maxLength={200}
-                                {...Platform.select({ web: { outlineStyle: 'none' } as any })}
+                                editable={!savingStore}
                             />
-
-                            <TouchableOpacity style={styles.workflowExecutionActionTriggerButton} onPress={handleNextStep}>
-                                <Text style={styles.actionTriggerLabelString}>Continue Workflow</Text>
-                            </TouchableOpacity>
                         </View>
-                    ) : (
-                        <View>
-                            <Text style={styles.stepTitleLabelString}>Where is your business located?</Text>
-                            <Text style={styles.stepSubtitleLabelString}>Specify geographic operating vectors to route logistics workflows correctly.</Text>
+                    )}
 
-                            <Text style={styles.formInputFieldLabelHeader}>City Hub Region *</Text>
-                            <TouchableOpacity style={styles.formTextInputFieldBoxWrapper} onPress={() => setIsCityPickerVisible(true)}>
+                    {currentStep === 2 && (
+                        <View>
+                            <Text style={styles.stepTitleLabelString}>Localization & Logistics Context</Text>
+                            <Text style={styles.stepSubtitleLabelString}>Map out your physical headquarters center to handle distribution routes.</Text>
+
+                            <Text style={styles.formInputFieldLabelHeader}>Select City *</Text>
+                            <TouchableOpacity style={styles.formTextInputFieldBoxWrapper} onPress={() => setIsCityPickerOpen(true)}>
                                 <View style={styles.dropdownSelectTouchable}>
-                                    <Text style={{ color: city ? '#1A202C' : '#A0AEC0' }}>{city || 'Select operational city registry'}</Text>
+                                    <Text style={{ color: selectedCity ? '#1A202C' : '#A0AEC0' }}>{selectedCity || 'Choose your operating city'}</Text>
                                     <Feather name="chevron-down" size={18} color="#718096" />
                                 </View>
                             </TouchableOpacity>
 
-                            <Text style={styles.formInputFieldLabelHeader}>Sub-City / Zone *</Text>
+                            <Text style={styles.formInputFieldLabelHeader}>Select Sub-City / Area *</Text>
                             <TouchableOpacity
-                                style={[styles.formTextInputFieldBoxWrapper, !city && { backgroundColor: '#F7FAFC', opacity: 0.6 }]}
-                                onPress={() => city && setIsSubCityPickerVisible(true)}
-                                disabled={!city}
+                                style={[styles.formTextInputFieldBoxWrapper, { backgroundColor: selectedCity ? '#FFFFFF' : '#F7FAFC' }]}
+                                onPress={() => selectedCity && setIsSubCityPickerOpen(true)}
+                                disabled={!selectedCity}
                             >
                                 <View style={styles.dropdownSelectTouchable}>
-                                    <Text style={{ color: subCity ? '#1A202C' : '#A0AEC0' }}>{subCity || 'Select regional zone vector mapping'}</Text>
+                                    <Text style={{ color: selectedSubCity ? '#1A202C' : '#A0AEC0' }}>{selectedSubCity || 'Choose your specific sub-district'}</Text>
                                     <Feather name="chevron-down" size={18} color="#718096" />
                                 </View>
                             </TouchableOpacity>
+                        </View>
+                    )}
 
-                            <View style={{ flexDirection: 'row', gap: 12, marginTop: 24 }}>
-                                <TouchableOpacity style={[styles.workflowExecutionActionTriggerButton, { flex: 1, backgroundColor: '#EDF2F7' }]} onPress={() => setStep(1)} disabled={submitting}>
-                                    <Text style={[styles.actionTriggerLabelString, { color: '#4A5568' }]}>Back</Text>
-                                </TouchableOpacity>
-                                <TouchableOpacity style={[styles.workflowExecutionActionTriggerButton, { flex: 2 }]} onPress={handleFinishSetup} disabled={submitting}>
-                                    {submitting ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Text style={styles.actionTriggerLabelString}>Finish Setup</Text>}
-                                </TouchableOpacity>
+                    {currentStep === 3 && (
+                        <View style={{ alignItems: 'center', paddingTop: 20 }}>
+                            <MaterialIcons name="verified-user" size={64} color="#005C8A" />
+                            <Text style={[styles.stepTitleLabelString, { textAlign: 'center', marginTop: 16 }]}>Ready to Launch Display Window!</Text>
+                            <Text style={[styles.stepSubtitleLabelString, { textAlign: 'center', paddingHorizontal: 12 }]}>
+                                Confirm your selections to write your entry payload mappings to the operational distribution cloud servers.
+                            </Text>
+
+                            <View style={styles.summaryCardBoxSummaryFrame}>
+                                <Text style={{ fontSize: 14, color: '#4A5568', marginBottom: 4 }}>Shop Handle: <Text style={{ fontWeight: '700', color: '#1A202C' }}>{storeName}</Text></Text>
+                                <Text style={{ fontSize: 14, color: '#4A5568' }}>Operating Region: <Text style={{ fontWeight: '700', color: '#1A202C' }}>{selectedCity} ({selectedSubCity})</Text></Text>
                             </View>
                         </View>
                     )}
-                </ScrollView>
 
-                {/* City Picker Modal */}
-                <Modal visible={isCityPickerVisible} transparent animationType="fade">
-                    <TouchableOpacity style={styles.pickerBackdropDimBlurBackground} activeOpacity={1} onPress={() => setIsCityPickerVisible(false)}>
-                        <View style={styles.pickerContainerCardElement}>
-                            <Text style={styles.pickerTitleLabelHeader}>Select City</Text>
-                            {Object.keys(ETHIOPIAN_LOCATIONS).map((cityName) => (
-                                <TouchableOpacity
-                                    key={cityName}
-                                    style={styles.categoryItemRowSelectionLine}
-                                    onPress={() => { setCity(cityName); setSubCity(''); setIsCityPickerVisible(false); }}
-                                >
-                                    <Text style={styles.categoryItemLabelRowText}>{cityName}</Text>
+                    <TouchableOpacity style={styles.workflowExecutionActionTriggerButton} onPress={handleNextStep} disabled={savingStore}>
+                        {savingStore ? (
+                            <ActivityIndicator size="small" color="#FFFFFF" />
+                        ) : (
+                            <Text style={styles.actionTriggerLabelString}>{currentStep === 3 ? 'Publish Display Profile' : 'Continue'}</Text>
+                        )}
+                    </TouchableOpacity>
+                </ScrollView>
+            </KeyboardAvoidingView>
+
+            {/* --- CITIES INJECTION SELECTION MODAL LAYER --- */}
+            <Modal visible={isCityPickerOpen} transparent animationType="fade">
+                <View style={styles.pickerBackdropDimBlurBackground}>
+                    <View style={styles.pickerContainerCardElement}>
+                        <Text style={styles.pickerModalHeaderTitleText}>Select Core City Region</Text>
+                        <ScrollView style={{ maxHeight: 300 }}>
+                            {Object.keys(ETHIOPIAN_LOCATIONS).map((city) => (
+                                <TouchableOpacity key={city} style={styles.pickerItemRowTouchableHighlight} onPress={() => handleCitySelect(city)}>
+                                    <Text style={styles.pickerItemLabelStringText}>{city}</Text>
                                 </TouchableOpacity>
                             ))}
-                        </View>
-                    </TouchableOpacity>
-                </Modal>
+                        </ScrollView>
+                        <TouchableOpacity style={styles.pickerCancelDismissTriggerButton} onPress={() => setIsCityPickerOpen(false)}>
+                            <Text style={styles.pickerCancelLabelStringText}>Cancel</Text>
+                        </TouchableOpacity>
+                    </View>
+                </View>
+            </Modal>
 
-                {/* Sub-City Picker Modal */}
-                <Modal visible={isSubCityPickerVisible} transparent animationType="fade">
-                    <TouchableOpacity style={styles.pickerBackdropDimBlurBackground} activeOpacity={1} onPress={() => setIsSubCityPickerVisible(false)}>
-                        <View style={styles.pickerContainerCardElement}>
-                            <Text style={styles.pickerTitleLabelHeader}>Select Sub-City / Zone</Text>
-                            <ScrollView style={{ maxHeight: 300 }}>
-                                {city && ETHIOPIAN_LOCATIONS[city]?.map((subName) => (
-                                    <TouchableOpacity
-                                        key={subName}
-                                        style={styles.categoryItemRowSelectionLine}
-                                        onPress={() => { setSubCity(subName); setIsSubCityPickerVisible(false); }}
-                                    >
-                                        <Text style={styles.categoryItemLabelRowText}>{subName}</Text>
-                                    </TouchableOpacity>
-                                ))}
-                            </ScrollView>
-                        </View>
-                    </TouchableOpacity>
-                </Modal>
-            </KeyboardAvoidingView>
+            {/* --- SUB CITIES INJECTION SELECTION MODAL LAYER --- */}
+            <Modal visible={isSubCityPickerOpen} transparent animationType="fade">
+                <View style={styles.pickerBackdropDimBlurBackground}>
+                    <View style={styles.pickerContainerCardElement}>
+                        <Text style={styles.pickerModalHeaderTitleText}>Select Specific Sub-District Area</Text>
+                        <ScrollView style={{ maxHeight: 300 }}>
+                            {selectedCity && ETHIOPIAN_LOCATIONS[selectedCity]?.map((subCity) => (
+                                <TouchableOpacity key={subCity} style={styles.pickerItemRowTouchableHighlight} onPress={() => { setSelectedSubCity(subCity); setIsSubCityPickerOpen(false); }}>
+                                    <Text style={styles.pickerItemLabelStringText}>{subCity}</Text>
+                                </TouchableOpacity>
+                            ))}
+                        </ScrollView>
+                        <TouchableOpacity style={styles.pickerCancelDismissTriggerButton} onPress={() => setIsSubCityPickerOpen(false)}>
+                            <Text style={styles.pickerCancelLabelStringText}>Cancel</Text>
+                        </TouchableOpacity>
+                    </View>
+                </View>
+            </Modal>
         </Modal>
     );
 }
 
 const styles = StyleSheet.create({
-    modalCanvasContainer: { flex: 1, backgroundColor: '#FFFFFF' },
-    workflowHeaderStrip: { height: 56, borderBottomWidth: 1, borderBottomColor: '#E2E8F0', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16 },
-    workflowHeaderTitleLabel: { fontSize: 16, fontWeight: '700', color: '#1A202C' },
-    stepIndicatorTrackerRow: { flexDirection: 'row', gap: 6, marginBottom: 24, marginTop: 10 },
-    stepIndicatorBarItem: { flex: 1, height: 4, borderRadius: 2 },
+    workflowMainWrapperFrame: { flex: 1, backgroundColor: '#FFFFFF' },
+    headerControlBarActionBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: Platform.OS === 'ios' ? 60 : 20, height: Platform.OS === 'ios' ? 104 : 64, borderBottomWidth: 1, borderColor: '#F1F5F9' },
+    progressBarWrapperTrack: { flex: 1, height: 6, backgroundColor: '#E2E8F0', borderRadius: 3, marginHorizontal: 20 },
+    progressBarFilledProgressPercentage: { height: '100%', backgroundColor: '#005C8A', borderRadius: 3 },
+    scrollBodyContainer: { flex: 1, paddingHorizontal: 24, paddingTop: 24 },
     stepTitleLabelString: { fontSize: 22, fontWeight: '700', color: '#1A202C', letterSpacing: -0.3 },
     stepSubtitleLabelString: { fontSize: 13, color: '#718096', marginTop: 6, marginBottom: 24, lineHeight: 18 },
     formInputFieldLabelHeader: { fontSize: 13, fontWeight: '600', color: '#4A5568', marginTop: 16, marginBottom: 6 },
     formTextInputFieldBoxWrapper: { height: 46, borderRadius: 6, borderWidth: 1, borderColor: '#E2E8F0', paddingHorizontal: 12, fontSize: 14, color: '#1A202C', backgroundColor: '#FFFFFF', justifyContent: 'center' },
     dropdownSelectTouchable: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-    workflowExecutionActionTriggerButton: { height: 46, backgroundColor: '#005C8A', borderRadius: 6, justifyContent: 'center', alignItems: 'center', marginTop: 28 },
+    workflowExecutionActionTriggerButton: { height: 46, backgroundColor: '#005C8A', borderRadius: 6, justifyContent: 'center', alignItems: 'center', marginTop: 28, marginBottom: 40 },
     actionTriggerLabelString: { fontSize: 14, fontWeight: '700', color: '#FFFFFF' },
     pickerBackdropDimBlurBackground: { flex: 1, backgroundColor: 'rgba(0,0,0,0.3)', justifyContent: 'center', alignItems: 'center', paddingHorizontal: 36 },
-    pickerContainerCardElement: { width: '100%', backgroundColor: '#FFFFFF', borderRadius: Shapes.xl, padding: 20 },
-    pickerTitleLabelHeader: { fontSize: 15, fontWeight: '700', marginBottom: 12, color: '#1A202C' },
-    categoryItemRowSelectionLine: { paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
-    categoryItemLabelRowText: { fontSize: 14, color: '#1A202C' }
+    pickerContainerCardElement: { width: '100%', backgroundColor: '#FFFFFF', borderRadius: Shapes.xl, padding: 24, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.1, shadowRadius: 12, elevation: 5 },
+    pickerModalHeaderTitleText: { fontSize: 16, fontWeight: '700', color: '#1A202C', marginBottom: 16, textAlign: 'center' },
+    pickerItemRowTouchableHighlight: { paddingVertical: 14, borderBottomWidth: 1, borderColor: '#F1F5F9' },
+    pickerItemLabelStringText: { fontSize: 14, color: '#2D3748', fontWeight: '500' },
+    pickerCancelDismissTriggerButton: { marginTop: 16, height: 44, justifyContent: 'center', alignItems: 'center', backgroundColor: '#F7FAFC', borderRadius: 6 },
+    pickerCancelLabelStringText: { color: '#4A5568', fontSize: 14, fontWeight: '600' },
+    summaryCardBoxSummaryFrame: { width: '100%', backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 16, marginTop: 20 }
 });

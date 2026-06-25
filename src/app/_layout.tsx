@@ -1,32 +1,127 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router/react-navigation';
-import { Slot, useRouter, useSegments } from 'expo-router';
-import { Alert } from 'react-native';
-// Import Platform to conditionally use React Native Firebase
-import { Platform } from 'react-native';
 import { checkForUpdate } from '@/utils/storeUtils';
-import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, useColorScheme, View } from 'react-native';
-import {
-  useFonts,
-  PlusJakartaSans_700Bold,
-  PlusJakartaSans_600SemiBold,
-  PlusJakartaSans_500Medium,
-  PlusJakartaSans_400Regular,
-} from '@expo-google-fonts/plus-jakarta-sans';
 import {
   Inter_400Regular,
   Inter_500Medium,
 } from '@expo-google-fonts/inter';
+import {
+  PlusJakartaSans_400Regular,
+  PlusJakartaSans_500Medium,
+  PlusJakartaSans_600SemiBold,
+  PlusJakartaSans_700Bold,
+  useFonts,
+} from '@expo-google-fonts/plus-jakarta-sans';
+import * as FileSystem from 'expo-file-system/legacy';
+import * as Notifications from 'expo-notifications';
+import { Slot, useRouter, useSegments } from 'expo-router';
+import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router/react-navigation';
 import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Platform, StyleSheet, useColorScheme, View } from 'react-native';
 
 SplashScreen.preventAutoHideAsync();
 
 import { AuthProvider, useAuth } from '@/context/AuthContext';
+import { LanguageProvider } from '@/context/LanguageContext';
 import { NavigationProvider } from '@/context/NavigationContext';
 import { ShippingProvider } from '@/context/ShippingContext';
 
-// 1. --- IMPORT NATIVE FIREBASE ABSOLUTE FIRST ---
+// Configure foreground notification behavior globally meeting exact modern types
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowAlert: true,
+    shouldPlaySound: true,
+    shouldSetBadge: false,
+    shouldShowBanner: true,
+    shouldShowList: true,
+  }),
+});
+
+const NOTIFICATION_CHANNEL = 'default_channel';
+const NOTIFICATION_SMALL_ICON = 'ic_launcher';
+const NOTIFICATION_COLOR = '#208AEF';
+
+function getNotificationInfo(remoteMessage: any) {
+  const title =
+    remoteMessage.notification?.title ||
+    remoteMessage.data?.title ||
+    remoteMessage.data?.notificationTitle ||
+    'New Notification';
+  const body =
+    remoteMessage.notification?.body ||
+    remoteMessage.data?.body ||
+    remoteMessage.data?.message ||
+    remoteMessage.data?.notificationBody ||
+    '';
+  const subtitle =
+    remoteMessage.notification?.subtitle ||
+    remoteMessage.data?.subtitle ||
+    '';
+  const imageUrl =
+    remoteMessage.notification?.imageUrl ||
+    remoteMessage.notification?.android?.imageUrl ||
+    remoteMessage.notification?.apple?.imageUrl ||
+    remoteMessage.data?.imageUrl ||
+    remoteMessage.data?.image ||
+    remoteMessage.data?.image_url ||
+    remoteMessage.data?.imageUri ||
+    null;
+
+  return { title, body, subtitle, imageUrl };
+}
+
+async function downloadNotificationImageAsync(imageUrl: string | null) {
+  if (!imageUrl) {
+    return null;
+  }
+
+  try {
+    const fileExtension = imageUrl.split('?')[0].split('.').pop()?.toLowerCase() || 'jpg';
+    const localUri = `${FileSystem.cacheDirectory}notification-image-${Date.now()}.${fileExtension}`;
+    const downloadedFile = await FileSystem.downloadAsync(imageUrl, localUri);
+    return downloadedFile.uri;
+  } catch (error) {
+    console.warn('[Notifications] image download failed:', error);
+    return null;
+  }
+}
+
+async function scheduleRemoteNotification(remoteMessage: any) {
+  const { title, body, subtitle, imageUrl } = getNotificationInfo(remoteMessage);
+  if (!title && !body) {
+    console.warn('[Notifications] Notification skipped because it contains no title or body', remoteMessage);
+    return;
+  }
+
+  let attachmentUri: string | null = null;
+  if (imageUrl) {
+    attachmentUri = await downloadNotificationImageAsync(imageUrl);
+  }
+
+  const content: any = {
+    title,
+    body,
+    subtitle: subtitle || undefined,
+    data: remoteMessage.data || {},
+    sound: 'default',
+    android: {
+      channelId: NOTIFICATION_CHANNEL,
+      smallIcon: NOTIFICATION_SMALL_ICON,
+      color: NOTIFICATION_COLOR,
+      pressAction: { id: 'default' },
+    },
+  };
+
+  if (attachmentUri && Platform.OS === 'ios') {
+    content.attachments = [{ url: attachmentUri }];
+  }
+
+  await Notifications.scheduleNotificationAsync({
+    content,
+    trigger: null,
+  });
+}
+
 let firebase: any = null;
 let messaging: any = null;
 
@@ -38,7 +133,6 @@ if (Platform.OS !== 'web') {
 // @ts-ignore
 if (typeof global.setImmediate === 'undefined') { global.setImmediate = setTimeout; }
 
-// Synchronous top-level initialization
 if (Platform.OS !== 'web' && firebase && firebase.apps.length === 0) {
   try {
     firebase.initializeApp({
@@ -56,10 +150,10 @@ if (Platform.OS !== 'web' && firebase && firebase.apps.length === 0) {
   }
 }
 
-// Register background handler for Firebase Messaging
 if (Platform.OS !== 'web' && messaging) {
   messaging().setBackgroundMessageHandler(async (remoteMessage: any) => {
-    console.log('Message handled in the background!', remoteMessage);
+    console.log('Message handled in the background/quit state:', remoteMessage);
+    await scheduleRemoteNotification(remoteMessage);
   });
 }
 
@@ -75,34 +169,66 @@ function RootLayoutNav() {
   }, []);
 
   useEffect(() => {
-    // Check for app updates
     checkForUpdate();
 
-    // Request notification permissions
     const requestUserPermission = async () => {
       if (Platform.OS === 'web' || !messaging) return;
-      const authStatus = await messaging().requestPermission();
-      const enabled =
-        authStatus === messaging.AuthorizationStatus.AUTHORIZED ||
-        authStatus === messaging.AuthorizationStatus.PROVISIONAL;
-      if (enabled) {
-        console.log('Authorization status:', authStatus);
+
+      const permissionResponse = await Notifications.requestPermissionsAsync();
+      const enabled = permissionResponse.granted;
+
+      if (!enabled) {
+        console.warn('[Notifications] Push notification permissions denied');
+        return;
+      }
+
+      if (Platform.OS === 'android') {
+        await Notifications.setNotificationChannelAsync(NOTIFICATION_CHANNEL, {
+          name: 'Default Channel',
+          importance: Notifications.AndroidImportance.MAX,
+          vibrationPattern: [0, 250, 250, 250],
+          lightColor: '#FF231F7A',
+        });
+      }
+
+      try {
+        await messaging().registerDeviceForRemoteMessages();
+        const token = await messaging().getToken();
+        console.log('FCM Token:', token);
+      } catch (error) {
+        console.error('Failed to fetch FCM token:', error);
       }
     };
     requestUserPermission();
 
-    // Foreground message handler
-    let unsubscribe = () => {};
+    let unsubscribeMessage = () => { };
+    let unsubscribeTokenRefresh = () => { };
+
     if (Platform.OS !== 'web' && messaging) {
-      unsubscribe = messaging().onMessage(async (remoteMessage: any) => {
-        Alert.alert(
-          remoteMessage.notification?.title || 'New Notification',
-          remoteMessage.notification?.body || JSON.stringify(remoteMessage.data)
-        );
+      unsubscribeMessage = messaging().onMessage(async (remoteMessage: any) => {
+        console.log('Foreground message received:', remoteMessage);
+        await scheduleRemoteNotification(remoteMessage);
+      });
+
+      unsubscribeTokenRefresh = messaging().onTokenRefresh((token: string) => {
+        console.log('FCM Token Refreshed:', token);
+      });
+
+      messaging().onNotificationOpenedApp((remoteMessage: any) => {
+        console.log('Notification caused app to open from background state:', remoteMessage);
+      });
+
+      messaging().getInitialNotification().then((remoteMessage: any) => {
+        if (remoteMessage) {
+          console.log('Notification caused app to open from quit state:', remoteMessage);
+        }
       });
     }
 
-    return unsubscribe;
+    return () => {
+      unsubscribeMessage();
+      unsubscribeTokenRefresh();
+    };
   }, []);
 
   const segmentsRef = useRef(segments);
@@ -110,9 +236,7 @@ function RootLayoutNav() {
 
   useEffect(() => {
     if (!isReady) return;
-
     const inAuthGroup = segmentsRef.current[0] === '(auth)';
-
     if (!isSignedIn && !inAuthGroup) {
       router.replace('/(auth)/login');
     } else if (isSignedIn && inAuthGroup) {
@@ -156,12 +280,14 @@ export default function RootLayout() {
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
       <AuthProvider>
-        <NavigationProvider>
-          <ShippingProvider>
-            <RootLayoutNav />
-            <StatusBar style="dark" />
-          </ShippingProvider>
-        </NavigationProvider>
+        <LanguageProvider>
+          <NavigationProvider>
+            <ShippingProvider>
+              <RootLayoutNav />
+              <StatusBar style="dark" />
+            </ShippingProvider>
+          </NavigationProvider>
+        </LanguageProvider>
       </AuthProvider>
     </ThemeProvider>
   );

@@ -73,7 +73,7 @@ export function TabButton({ children, isFocused, ...props }: TabTriggerSlotProps
         style={styles.tabButtonView}
       >
         {/* Fixed: Wrapped the inner theme text string attribute token cleanly */}
-        <ThemedText type="small" themeColor={isFocused ? 'text' : 'textSecondary'}>
+        <ThemedText type="small" themeColor={(isFocused ? 'text' : 'textSecondary') as any}>
           {children}
         </ThemedText>
       </ThemedView>

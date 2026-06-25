@@ -1,4 +1,8 @@
 import { useAuth } from '@/context/AuthContext';
+import { useLanguage } from '@/context/LanguageContext';
+import { Language } from '@/locales';
+import { router } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
 import React, { useEffect, useRef, useState } from 'react';
 import {
     Animated,
@@ -30,36 +34,42 @@ const ChevronRight = () => (
     </Svg>
 );
 
-const DrawerMenuIcon = ({ name }: { name: string }) => {
+const DrawerMenuIcon = ({ name, isHighLighted = false }: { name: string; isHighLighted?: boolean }) => {
+    const iconStrokeColor = isHighLighted ? '#005C8A' : '#64748B';
+
     return (
         <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
             {(() => {
                 switch (name) {
                     case 'order':
-                        return <Path d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" stroke="#475569" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />;
+                        return <Path d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" stroke={iconStrokeColor} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />;
                     case 'services':
-                        return <Path d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z" stroke="#475569" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />;
+                        return <Path d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z" stroke={iconStrokeColor} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />;
                     case 'challenges':
-                        return <Path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" stroke="#0c1b3a" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />;
+                        return <Path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" stroke={iconStrokeColor} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />;
                     case 'gigs':
-                        return <Path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z" stroke="#475569" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />;
+                        return <Path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z" stroke={iconStrokeColor} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />;
                     case 'affiliate':
-                        return <Path d="M18 8a3 3 0 100-6 3 3 0 000 6zm-12 12a3 3 0 100-6 3 3 0 000 6zm12 0a3 3 0 100-6 3 3 0 000 6zM6 15l6-3.5M12 11.5l6 3.5" stroke="#475569" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />;
-                    case 'transactions':
-                        return <Path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9h6m-6-4h6" stroke="#475569" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />;
+                        return <Path d="M18 8a3 3 0 100-6 3 3 0 000 6zm-12 12a3 3 0 100-6 3 3 0 000 6zm12 0a3 3 0 100-6 3 3 0 000 6zM6 15l6-3.5M12 11.5l6 3.5" stroke={iconStrokeColor} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />;
+                    case 'history':
+                        return <Path d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" stroke={iconStrokeColor} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />;
                     case 'settings':
                         return (
                             <>
-                                <Path d="M12 15a3 3 0 100-6 3 3 0 000 6z" stroke="#475569" strokeWidth="2" strokeLinecap="round" />
-                                <Path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z" stroke="#475569" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                                <Path d="M12 15a3 3 0 100-6 3 3 0 000 6z" stroke={iconStrokeColor} strokeWidth="2" strokeLinecap="round" />
+                                <Path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z" stroke={iconStrokeColor} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                             </>
                         );
                     case 'help':
                         return (
                             <>
-                                <Path d="M12 22c5.523 0 10-4.577 10-10S17.523 2 12 2 2 6.577 2 12s4.523 10 10 10z" stroke="#475569" strokeWidth="2" />
-                                <Path d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3M12 17h.01" stroke="#475569" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                                <Path d="M12 22c5.523 0 10-4.577 10-10S17.523 2 12 2 2 6.577 2 12s4.523 10 10 10z" stroke={iconStrokeColor} strokeWidth="2" />
+                                <Path d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3M12 17h.01" stroke={iconStrokeColor} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                             </>
+                        );
+                    case 'language':
+                        return (
+                            <Path d="M12 22C17.5228 22 22 17.5228 22 12C22 6.47715 17.5228 2 12 2C6.47715 2 2 6.47715 2 12C2 17.5228 6.47715 22 12 22ZM2 12H22M12 2C14.5013 4.73835 15.9228 8.29203 16 12C15.9228 15.708 14.5013 19.2616 12 22C9.49872 19.2616 8.07725 15.708 8 12C8.07725 8.29203 9.49872 4.73835 12 2Z" stroke={iconStrokeColor} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                         );
                     case 'signout':
                         return <Path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9" stroke="#DC2626" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />;
@@ -87,20 +97,18 @@ export default function GlobalDrawerLayout({
     const slideAnim = useRef(new Animated.Value(-DRAWER_WIDTH)).current;
     const fadeAnim = useRef(new Animated.Value(0)).current;
 
-    // 1. Consume your custom authentication data layer cleanly at the component surface level
     const authContext = useAuth();
-
-    // Note: If your context returns an object key other than 'user' (e.g. 'currentUser' or 'authUser'), 
-    // update this pointer mapping variable directly to match your context schema.
     const user = authContext && 'user' in authContext ? (authContext as any).user : null;
 
-    // --- LIVE USER VIEW DATA STATE ---
+    const { language, changeLanguage, t } = useLanguage();
+
     const [userData, setUserData] = useState({
-        displayName: 'Guest User',
+        displayName: t('guest_user') || 'Guest User',
         email: ''
     });
+    const [isComingSoonVisible, setIsComingSoonVisible] = useState(false);
+    const [isLanguageModalVisible, setIsLanguageModalVisible] = useState(false);
 
-    // 2. Drive layouts reactively directly from the context variable changes
     useEffect(() => {
         if (user) {
             let resolvedName = user.displayName;
@@ -111,16 +119,16 @@ export default function GlobalDrawerLayout({
             }
 
             setUserData({
-                displayName: resolvedName || 'Active User',
-                email: resolvedEmail || 'No Email Linked'
+                displayName: resolvedName || t('active_user') || 'Active User',
+                email: resolvedEmail || t('no_email_linked') || 'No Email Linked'
             });
         } else {
             setUserData({
-                displayName: 'Guest User',
-                email: 'Not Logged In'
+                displayName: t('guest_user') || 'Guest User',
+                email: t('not_logged_in') || 'Not Logged In'
             });
         }
-    }, [user]);
+    }, [user, t]);
 
     useEffect(() => {
         if (isOpen) {
@@ -138,18 +146,29 @@ export default function GlobalDrawerLayout({
 
     const handleItemPress = (key: string) => {
         onClose();
-        if (onActionSelect) onActionSelect(key);
+        if (key === 'request_order') {
+            setIsComingSoonVisible(true);
+        } else if (key === 'language') {
+            setIsLanguageModalVisible(true);
+        } else if (key === 'find_services') {
+            WebBrowser.openBrowserAsync('https://www.dantel.org');
+        } else if (key === 'settings') {
+            router.push('/network');
+        } else if (key === 'order_history') {
+            router.push('/order-history');
+        } else if (key === 'challenges') {
+            router.push('/challenge');
+        } else {
+            if (onActionSelect) onActionSelect(key);
+        }
     };
 
     const getInitials = (fullName: string) => {
         if (!fullName || fullName === 'Guest User') return 'GU';
-
         const nameParts = fullName.trim().split(/\s+/);
         if (nameParts.length === 0 || !nameParts[0]) return 'US';
-
         const firstLetter = nameParts[0][0] || '';
         const lastLetter = nameParts.length > 1 ? nameParts[nameParts.length - 1][0] : '';
-
         return (firstLetter + lastLetter).toUpperCase().slice(0, 2) || 'US';
     };
 
@@ -188,36 +207,36 @@ export default function GlobalDrawerLayout({
                             <View style={styles.drawerActionsContentBody}>
                                 <TouchableOpacity style={styles.actionRowLineItem} onPress={() => handleItemPress('request_order')}>
                                     <DrawerMenuIcon name="order" />
-                                    <Text style={styles.actionRowLabelText}>Request Order</Text>
+                                    <Text style={styles.actionRowLabelText}>{t('request_order')}</Text>
                                     <ChevronRight />
                                 </TouchableOpacity>
 
                                 <TouchableOpacity style={styles.actionRowLineItem} onPress={() => handleItemPress('find_services')}>
                                     <DrawerMenuIcon name="services" />
-                                    <Text style={styles.actionRowLabelText}>Find Services</Text>
+                                    <Text style={styles.actionRowLabelText}>{t('find_services')}</Text>
                                     <ChevronRight />
                                 </TouchableOpacity>
 
                                 <TouchableOpacity style={[styles.actionRowLineItem, styles.highlightedCardBlockRow]} onPress={() => handleItemPress('challenges')}>
-                                    <DrawerMenuIcon name="challenges" />
-                                    <Text style={[styles.actionRowLabelText, styles.highlightedLabelTextWeight]}>Challenges</Text>
+                                    <DrawerMenuIcon name="challenges" isHighLighted={true} />
+                                    <Text style={[styles.actionRowLabelText, styles.highlightedLabelTextWeight]}>{t('challenges')}</Text>
                                 </TouchableOpacity>
 
                                 <TouchableOpacity style={styles.actionRowLineItem} onPress={() => handleItemPress('find_gig')}>
                                     <DrawerMenuIcon name="gigs" />
-                                    <Text style={styles.actionRowLabelText}>Find Gig</Text>
+                                    <Text style={styles.actionRowLabelText}>{t('find_gig')}</Text>
                                     <ChevronRight />
                                 </TouchableOpacity>
 
                                 <TouchableOpacity style={styles.actionRowLineItem} onPress={() => handleItemPress('my_affiliate')}>
                                     <DrawerMenuIcon name="affiliate" />
-                                    <Text style={styles.actionRowLabelText}>My Affiliate Links</Text>
+                                    <Text style={styles.actionRowLabelText}>{t('my_affiliate_links')}</Text>
                                     <ChevronRight />
                                 </TouchableOpacity>
 
-                                <TouchableOpacity style={styles.actionRowLineItem} onPress={() => handleItemPress('transactions')}>
-                                    <DrawerMenuIcon name="transactions" />
-                                    <Text style={styles.actionRowLabelText}>Transactions</Text>
+                                <TouchableOpacity style={styles.actionRowLineItem} onPress={() => handleItemPress('order_history')}>
+                                    <DrawerMenuIcon name="history" />
+                                    <Text style={styles.actionRowLabelText}>{t('order_history')}</Text>
                                     <ChevronRight />
                                 </TouchableOpacity>
 
@@ -225,24 +244,30 @@ export default function GlobalDrawerLayout({
 
                                 <TouchableOpacity style={styles.actionRowLineItem} onPress={() => handleItemPress('settings')}>
                                     <DrawerMenuIcon name="settings" />
-                                    <Text style={styles.actionRowLabelText}>Settings</Text>
+                                    <Text style={styles.actionRowLabelText}>{t('settings')}</Text>
+                                    <ChevronRight />
+                                </TouchableOpacity>
+
+                                <TouchableOpacity style={styles.actionRowLineItem} onPress={() => handleItemPress('language')}>
+                                    <DrawerMenuIcon name="language" />
+                                    <Text style={styles.actionRowLabelText}>Change Language</Text>
                                     <ChevronRight />
                                 </TouchableOpacity>
 
                                 <TouchableOpacity style={styles.actionRowLineItem} onPress={() => handleItemPress('help_support')}>
                                     <DrawerMenuIcon name="help" />
-                                    <Text style={styles.actionRowLabelText}>Help & Support</Text>
+                                    <Text style={styles.actionRowLabelText}>{t('help_support')}</Text>
                                     <ChevronRight />
                                 </TouchableOpacity>
 
                                 {/* PREMIUM PRO UPSELL BANNER CARD */}
                                 <View style={styles.proPremiumUpsellBannerCard}>
-                                    <Text style={styles.proBadgeTagLabel}>Pro Member</Text>
-                                    <Text style={styles.proCardHeadingTitleText}>Unlock Exclusive Gigs</Text>
-                                    <Text style={styles.proCardBodyDescriptorText}>Get 20% more visibility on your profile</Text>
+                                    <Text style={styles.proBadgeTagLabel}>{t('pro_member')}</Text>
+                                    <Text style={styles.proCardHeadingTitleText}>{t('unlock_exclusive_gigs')}</Text>
+                                    <Text style={styles.proCardBodyDescriptorText}>{t('upgrade_desc')}</Text>
 
                                     <TouchableOpacity style={styles.upgradeInteractiveButtonTrigger} activeOpacity={0.9} onPress={() => handleItemPress('upgrade_pro')}>
-                                        <Text style={styles.upgradeButtonLabelTextText}>Upgrade Now</Text>
+                                        <Text style={styles.upgradeButtonLabelTextText}>{t('upgrade_now')}</Text>
                                     </TouchableOpacity>
                                 </View>
                             </View>
@@ -252,11 +277,57 @@ export default function GlobalDrawerLayout({
                         <SafeAreaView edges={['bottom']} style={styles.drawerBottomFooterStickyCell}>
                             <TouchableOpacity style={styles.signoutActionLineButton} activeOpacity={0.8} onPress={() => handleItemPress('sign_out')}>
                                 <DrawerMenuIcon name="signout" />
-                                <Text style={styles.signoutButtonLabelText}>Sign Out</Text>
+                                <Text style={styles.signoutButtonLabelText}>{t('sign_out')}</Text>
                             </TouchableOpacity>
                         </SafeAreaView>
 
                     </Animated.View>
+                </View>
+            </Modal>
+
+            {/* Coming Soon Bottom Sheet Modal */}
+            <Modal visible={isComingSoonVisible} animationType="slide" transparent={true} onRequestClose={() => setIsComingSoonVisible(false)}>
+                <View style={styles.bottomSheetOverlayBackdrop}>
+                    <TouchableWithoutFeedback onPress={() => setIsComingSoonVisible(false)}>
+                        <View style={styles.backdropDismissTappableArea} />
+                    </TouchableWithoutFeedback>
+                    <View style={styles.bottomSheetContainerContent}>
+                        <View style={styles.bottomSheetDragHandleNotch} />
+                        <Text style={styles.comingSoonHeadingText}>{t('coming_soon')}</Text>
+                        <Text style={styles.comingSoonDescriptionPara}>{t('feature_available_soon')}</Text>
+                        <TouchableOpacity style={styles.bottomSheetCloseActionButton} activeOpacity={0.8} onPress={() => setIsComingSoonVisible(false)}>
+                            <Text style={styles.closeButtonLabelTextText}>{t('close')}</Text>
+                        </TouchableOpacity>
+                    </View>
+                </View>
+            </Modal>
+
+            {/* Language Selection Modal */}
+            <Modal visible={isLanguageModalVisible} animationType="slide" transparent={true} onRequestClose={() => setIsLanguageModalVisible(false)}>
+                <View style={styles.bottomSheetOverlayBackdrop}>
+                    <TouchableWithoutFeedback onPress={() => setIsLanguageModalVisible(false)}>
+                        <View style={styles.backdropDismissTappableArea} />
+                    </TouchableWithoutFeedback>
+                    <View style={styles.bottomSheetContainerContent}>
+                        <View style={styles.bottomSheetDragHandleNotch} />
+                        <Text style={styles.comingSoonHeadingText}>Select Language</Text>
+                        
+                        <TouchableOpacity style={[styles.langOptionBtn, language === 'eng' && styles.langOptionSelected]} onPress={() => { changeLanguage('eng'); setIsLanguageModalVisible(false); }}>
+                            <Text style={[styles.langOptionText, language === 'eng' && styles.langTextSelected]}>English</Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity style={[styles.langOptionBtn, language === 'amha' && styles.langOptionSelected]} onPress={() => { changeLanguage('amha'); setIsLanguageModalVisible(false); }}>
+                            <Text style={[styles.langOptionText, language === 'amha' && styles.langTextSelected]}>አማርኛ (Amharic)</Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity style={[styles.langOptionBtn, language === 'oromifa' && styles.langOptionSelected]} onPress={() => { changeLanguage('oromifa'); setIsLanguageModalVisible(false); }}>
+                            <Text style={[styles.langOptionText, language === 'oromifa' && styles.langTextSelected]}>Afaan Oromoo</Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity style={styles.bottomSheetCloseActionButton} activeOpacity={0.8} onPress={() => setIsLanguageModalVisible(false)}>
+                            <Text style={styles.closeButtonLabelTextText}>{t('close')}</Text>
+                        </TouchableOpacity>
+                    </View>
                 </View>
             </Modal>
         </View>
@@ -272,7 +343,7 @@ const styles = StyleSheet.create({
         left: 0,
         right: 0,
         bottom: 0,
-        backgroundColor: 'rgba(10, 13, 20, 0.55)'
+        backgroundColor: 'rgba(10, 13, 20, 0.45)'
     },
     drawerSurface: {
         width: DRAWER_WIDTH,
@@ -280,12 +351,12 @@ const styles = StyleSheet.create({
         backgroundColor: '#ffffff',
         shadowColor: '#000',
         shadowOffset: { width: 4, height: 0 },
-        shadowOpacity: 0.15,
+        shadowOpacity: 0.1,
         shadowRadius: 10,
         elevation: 16
     },
     topProfileHeaderBlock: {
-        backgroundColor: '#0c1b3a',
+        backgroundColor: '#0A2540',
         paddingHorizontal: 24,
         paddingTop: 24,
         paddingBottom: 28
@@ -305,7 +376,7 @@ const styles = StyleSheet.create({
         alignItems: 'center'
     },
     avatarInitialsText: {
-        color: '#0c1b3a',
+        color: '#0A2540',
         fontSize: 18,
         fontWeight: '800',
         letterSpacing: 0.5
@@ -318,12 +389,12 @@ const styles = StyleSheet.create({
     },
     profileUserNameText: {
         color: '#ffffff',
-        fontSize: 24,
-        fontWeight: '800',
+        fontSize: 22,
+        fontWeight: '700',
         marginBottom: 4
     },
     profileUserEmailText: {
-        color: 'rgba(255, 255, 255, 0.65)',
+        color: '#94A3B8',
         fontSize: 13,
         fontWeight: '500'
     },
@@ -345,7 +416,7 @@ const styles = StyleSheet.create({
         marginLeft: 14
     },
     highlightedCardBlockRow: { backgroundColor: '#F1F5F9' },
-    highlightedLabelTextWeight: { color: '#0c1b3a', fontWeight: '700' },
+    highlightedLabelTextWeight: { color: '#005C8A', fontWeight: '700' },
     horizontalDividerLineBreak: {
         height: 1,
         backgroundColor: '#E2E8F0',
@@ -353,7 +424,7 @@ const styles = StyleSheet.create({
         marginHorizontal: 12
     },
     proPremiumUpsellBannerCard: {
-        backgroundColor: '#E28766',
+        backgroundColor: '#FFF3E0',
         borderRadius: 16,
         padding: 18,
         marginTop: 16
@@ -361,28 +432,27 @@ const styles = StyleSheet.create({
     proBadgeTagLabel: {
         fontSize: 10,
         fontWeight: '800',
-        color: '#0c1b3a',
+        color: '#E65100',
         textTransform: 'uppercase',
         letterSpacing: 0.5
     },
     proCardHeadingTitleText: {
         fontSize: 16,
-        fontWeight: '800',
-        color: '#0c1b3a',
+        fontWeight: '700',
+        color: '#0A2540',
         marginTop: 4,
         marginBottom: 2
     },
     proCardBodyDescriptorText: {
         fontSize: 12,
-        color: '#0c1b3a',
-        opacity: 0.8,
+        color: '#64748B',
         lineHeight: 16,
         marginBottom: 12
     },
     upgradeInteractiveButtonTrigger: {
         height: 44,
         borderRadius: 10,
-        backgroundColor: '#0c1b3a',
+        backgroundColor: '#005C8A',
         justifyContent: 'center',
         alignItems: 'center'
     },
@@ -411,5 +481,17 @@ const styles = StyleSheet.create({
         color: '#DC2626',
         fontSize: 14,
         fontWeight: '700'
-    }
+    },
+    bottomSheetOverlayBackdrop: { flex: 1, backgroundColor: 'rgba(10, 13, 20, 0.45)', justifyContent: 'flex-end' },
+    backdropDismissTappableArea: { flex: 1 },
+    bottomSheetContainerContent: { borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 24, paddingTop: 12, paddingBottom: 40, alignItems: 'center', backgroundColor: '#FFFFFF' },
+    bottomSheetDragHandleNotch: { width: 40, height: 5, borderRadius: 2.5, backgroundColor: '#E2E8F0', marginBottom: 24 },
+    comingSoonHeadingText: { fontSize: 18, fontWeight: '700', textAlign: 'center', marginBottom: 12, color: '#0F172A' },
+    comingSoonDescriptionPara: { fontSize: 14, textAlign: 'center', lineHeight: 20, paddingHorizontal: 16, marginBottom: 24, color: '#64748B' },
+    bottomSheetCloseActionButton: { width: '100%', height: 48, borderRadius: 12, justifyContent: 'center', alignItems: 'center', backgroundColor: '#005C8A', marginTop: 10 },
+    closeButtonLabelTextText: { fontSize: 14, fontWeight: '700', color: '#FFFFFF' },
+    langOptionBtn: { width: '100%', height: 48, borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0', justifyContent: 'center', alignItems: 'center', marginBottom: 12 },
+    langOptionSelected: { backgroundColor: '#F1F5F9', borderColor: '#005C8A' },
+    langOptionText: { fontSize: 14, fontWeight: '600', color: '#334155' },
+    langTextSelected: { color: '#005C8A', fontWeight: '800' }
 });

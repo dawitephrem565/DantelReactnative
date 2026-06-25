@@ -5,6 +5,7 @@ import {
 } from '@/components/ui/icons';
 import { Spacing } from '@/constants/theme';
 import { Product, useNavigation } from '@/context/NavigationContext';
+import { useLanguage } from '@/context/LanguageContext';
 import { useTheme } from '@/hooks/use-theme';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -25,11 +26,9 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-// GlobalDrawerLayout is provided by the tabs _layout.tsx — no import needed here
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import NetInfo from '@react-native-community/netinfo';
 
-// Native React Native Firebase Modules (native only)
 import { Platform as RNPlatform } from 'react-native';
 let auth: any = null;
 let firestore: any = null;
@@ -38,22 +37,33 @@ if (RNPlatform.OS !== 'web') {
   firestore = require('@react-native-firebase/firestore').default;
 }
 
-const API_BASE = 'https://dantel.org/mobileapi/products';
+const API_BASE = 'https://dantel.org/mobileapi/newproductapi';
 const PAGE_LIMIT = 10;
 const CACHE_KEY = '@dantel_products_cache';
 const PHONE_CACHE_KEY = '@user_phone_number';
 
 const CATEGORIES = [
   { id: '1', name: 'New Arrival', value: '' },
+  { id: '2', name: 'Electronics', value: 'Electronics' },
   { id: '3', name: 'Fashion', value: 'Fashion' },
   { id: '4', name: 'Home & Kitchen', value: 'Home and Kitchen' },
   { id: '5', name: 'Beauty and Personal Care', value: 'Beauty and Personal Care' },
   { id: '6', name: 'Sport and outdoors', value: 'Sport and outdoors' },
+  { id: '7', name: 'Health and Wellness', value: 'Health and Wellness' },
+  { id: '8', name: 'Toys and Games', value: 'Toys and Games' },
+  { id: '9', name: 'Automotive', value: 'Automotive' },
+  { id: '10', name: 'Luxury Goods', value: 'Luxury Goods' },
+  { id: '11', name: 'Baby & Kids', value: 'Baby & Kids' },
+  { id: '12', name: 'Sports & Outdoors ', value: 'Sports & Outdoors ' },
+  { id: '13', name: 'Jewelry & Watches', value: 'Jewelry & Watches' },
+
+
 ];
 
 export default function HomeScreen() {
   const { navigateTo } = useNavigation();
   const theme = useTheme() as any;
+  const { t } = useLanguage();
 
   const [products, setProducts] = useState<Product[]>([]);
   const [categories] = useState(CATEGORIES);
@@ -69,14 +79,12 @@ export default function HomeScreen() {
   const [hasMore, setHasMore] = useState(true);
   const [isOffline, setIsOffline] = useState(false);
 
-  // Phone Bottom Sheet Prompt State
   const [isPhoneModalVisible, setIsPhoneModalVisible] = useState(false);
   const [phoneNumberInput, setPhoneNumberInput] = useState('');
   const [isSavingPhone, setIsSavingPhone] = useState(false);
 
   const isFetching = useRef(false);
 
-  // Check user profile for verified phone attributes safely across lifecycles
   useEffect(() => {
     let isMounted = true;
 
@@ -125,14 +133,13 @@ export default function HomeScreen() {
       const formattedPhone = `+251${phoneNumberInput.trim().replace(/^0/, '')}`;
 
       if (currentUser) {
-        // Changed .update(...) to .set(..., { merge: true })
         await firestore()
           .collection('users')
           .doc(currentUser.uid)
           .set({
             phone_number: formattedPhone,
             updatedAt: firestore.FieldValue.serverTimestamp()
-          }, { merge: true }); // <--- Crucial step: ensures existing fields aren't wiped out
+          }, { merge: true });
       }
 
       await AsyncStorage.setItem(PHONE_CACHE_KEY, formattedPhone);
@@ -395,7 +402,7 @@ export default function HomeScreen() {
 
                 <TextInput
                   style={[styles.searchInput, { color: theme?.onSurface || '#1a202c' }]}
-                  placeholder="Search unique finds..."
+                  placeholder={t('search_products')}
                   placeholderTextColor={theme?.outline || '#718096'}
                   value={localSearchText}
                   onChangeText={setLocalSearchText}
@@ -449,15 +456,20 @@ export default function HomeScreen() {
               </ScrollView>
             </View>
 
-            <View style={[styles.saleBanner, { backgroundColor: theme?.primary || '#004c73' }]}>
+            {/* STATIC, HIGH-END BRAND SOLID BANNER WITH GEOMETRIC ACCENT LINES */}
+            <View style={styles.saleBanner}>
+              {/* Abstract decorative layout patterns matching modern corporate apps */}
+              <View style={[styles.patternCircle, styles.circleOne]} />
+              <View style={[styles.patternCircle, styles.circleTwo]} />
+              <View style={styles.patternLineDivider} />
 
               <View style={styles.saleTextCol}>
-                <Text style={[styles.saleSubtitle, { color: theme?.onPrimaryContainer || '#a3c7de' }]}>LIMITLESS DEALS</Text>
-                <Text style={[styles.saleTitle, { color: theme?.onPrimary || '#ffffff' }]}>Flash Sale Now Live</Text>
+                <Text style={styles.saleSubtitle}>EXCLUSIVES</Text>
+                <Text style={styles.saleTitle}>Flash Sale Live</Text>
               </View>
 
-              <View style={[styles.timerBadge, { borderColor: 'rgba(255,255,255,0.3)' }]}>
-                <ClockIcon color="#ffffff" size={16} />
+              <View style={styles.timerBadge}>
+                <ClockIcon color="#ffffff" size={14} />
                 <Text style={styles.timerText}>
                   {formatTime(timeLeft.hours)}:{formatTime(timeLeft.minutes)}:{formatTime(timeLeft.seconds)}
                 </Text>
@@ -466,10 +478,10 @@ export default function HomeScreen() {
 
             <View style={styles.sectionHeader}>
               <Text style={[styles.sectionTitle, { color: theme?.onSurface || '#1a202c' }]}>
-                {selectedCategoryParam === '' ? 'New Arrivals' : `${selectedCategoryParam}`}
+                {selectedCategoryParam === '' ? t('new_arrival') : `${selectedCategoryParam}`}
               </Text>
               <TouchableOpacity activeOpacity={0.7}>
-                <Text style={[styles.seeAllText, { color: theme?.primary || '#004c73' }]}>See All</Text>
+                <Text style={[styles.seeAllText, { color: theme?.primary || '#004c73' }]}>{t('view_all')}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -657,7 +669,9 @@ const styles = StyleSheet.create({
   retryButtonText: { fontWeight: '600' },
   searchSection: {
     paddingHorizontal: Spacing.md,
-    marginVertical: 4,
+
+    marginTop: 20,    // Space above search bar
+    marginBottom: 8,
     zIndex: 10
   },
   searchBarContainer: {
@@ -700,44 +714,64 @@ const styles = StyleSheet.create({
     marginHorizontal: Spacing.md,
     marginTop: Spacing.md,
     marginBottom: Spacing.lg,
-    borderRadius: 16,
-    padding: Spacing.lg,
+    borderRadius: 12,
+    paddingVertical: 20,
+    paddingHorizontal: 22,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     position: 'relative',
-    overflow: 'hidden'
+    overflow: 'hidden',
+    backgroundColor: '#7d4cbaff', // Premium Dark Purple
   },
-  saleLottieWrapper: {
+  patternCircle: {
     position: 'absolute',
-    right: -10,
-    top: -15,
-    width: 110,
-    height: 110,
-    opacity: 0.85
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.05)',
   },
-  saleLottieAnimation: {
-    width: '100%',
-    height: '100%'
+  circleOne: {
+    width: 140,
+    height: 140,
+    top: -50,
+    right: -20,
+    backgroundColor: 'rgba(255, 255, 255, 0.01)',
   },
-  saleTextCol: { flex: 1, paddingRight: Spacing.sm, zIndex: 2 },
-  saleSubtitle: { fontWeight: '700', letterSpacing: 0.5, marginBottom: 4 },
-  saleTitle: { fontSize: 22, fontWeight: '600' },
+  circleTwo: {
+    width: 220,
+    height: 220,
+    bottom: -90,
+    right: -40,
+  },
+  patternLineDivider: {
+    position: 'absolute',
+    width: 1,
+    height: '150%',
+    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+    transform: [{ rotate: '25deg' }],
+    left: '55%',
+  },
+  saleTextCol: { flex: 1, zIndex: 2 },
+  saleSubtitle: { fontWeight: '700', letterSpacing: 1.5, marginBottom: 3, color: '#E9D5FF', fontSize: 10, opacity: 0.85 },
+  saleTitle: { fontSize: 20, fontWeight: '700', color: '#ffffff', letterSpacing: -0.2 },
   timerBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 20,
+    borderRadius: 8,
     paddingVertical: 6,
     paddingHorizontal: 12,
     gap: 6,
     borderWidth: 1,
-    backgroundColor: 'rgba(0,0,0,0.15)',
+    borderColor: 'rgba(255, 255, 255, 0.15)',
+    backgroundColor: 'rgba(0, 0, 0, 0.15)',
     zIndex: 2
   },
   timerText: {
     fontFamily: Platform.OS === 'web' ? '"Geist Mono", monospace' : 'System',
     color: '#ffffff',
-    fontSize: 13
+    fontSize: 13,
+    fontWeight: '600',
+    letterSpacing: 0.3
   },
   sectionHeader: {
     flexDirection: 'row',
@@ -844,7 +878,6 @@ const styles = StyleSheet.create({
   errorSectionButton: { paddingVertical: Spacing.sm, paddingHorizontal: Spacing.lg, borderRadius: 24 },
   errorSectionButtonText: { fontWeight: '600' },
 
-  // Phone Verification Bottom Sheet Custom Styles
   phoneBottomSheetContainer: {
     borderTopLeftRadius: 16,
     borderTopRightRadius: 16,

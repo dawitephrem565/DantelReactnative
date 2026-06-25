@@ -1,9 +1,11 @@
 import { Shapes, Spacing, Typography } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
+import { useLanguage } from '@/context/LanguageContext';
+import { useNavigation } from '@/context/NavigationContext';
 import { useTheme } from '@/hooks/use-theme';
 import { supabase } from '@/lib/supabaseClient';
 import { Feather, Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -49,7 +51,6 @@ const ADDIS_SUBCITIES = [
   { label: 'Akaki Kality', value: 'akaki_kality' },
   { label: 'Lemi Kura', value: 'lemi_kura' }
 ];
-
 const GOAL_CARDS = [
   { id: 'house_rent', icon: 'home-outline', title: 'House Rent', subtitle: 'Annual stability' },
   { id: 'food', icon: 'cart-outline', title: 'Food & Groceries', subtitle: 'Monthly sustain' },
@@ -109,7 +110,12 @@ const CustomSlider = ({ min, max, value, onValueChange, theme }: CustomSliderPro
 export default function ChallengeScreen() {
   const { user } = useAuth();
   const theme = useTheme() as any;
+  const { navigateTo } = useNavigation();
+  const { t } = useLanguage();
   const [loading, setLoading] = useState(true);
+
+  // Layout Scroll Reference for Context Discovery Navigation
+  const scrollRef = useRef<ScrollView>(null);
 
   // State 1: Goal Setup
   const [selectedGoal, setSelectedGoal] = useState<string | null>(null);
@@ -209,7 +215,6 @@ export default function ChallengeScreen() {
       const data = await response.json();
 
       if (data) {
-        // Evaluate structural mapping dynamically if items are nested inside search metadata arrays
         const rawProducts = Array.isArray(data) ? data : (data.selection_search_product || []);
 
         if (rawProducts.length > 0) {
@@ -218,10 +223,7 @@ export default function ChallengeScreen() {
             product_name: item.product_name || 'Premium Item',
             product_category: item.product_category || 'COLLECTION',
             product_price: Number(item.product_price || 0),
-
-            // Safely parse deeply structured nested configuration attributes directly 
-            commission: Number(item.affiliate.current_markup || item.commission || 0),
-
+            commission: Number(item.affiliate?.current_markup || item.commission || 0),
             product_image: item.product_image || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600',
             description: item.description || item.product_description || item.product_descr || 'No product description available.'
           }));
@@ -238,6 +240,14 @@ export default function ChallengeScreen() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleGoalSelection = (id: string) => {
+    setSelectedGoal(id);
+    // Smooth scroll down to highlight slider configurations to keep non-tech savvy users oriented
+    setTimeout(() => {
+      scrollRef.current?.scrollTo({ y: 340, animated: true });
+    }, 60);
   };
 
   const handleStartChallenge = async () => {
@@ -316,7 +326,6 @@ export default function ChallengeScreen() {
         purchaser_name: purchaserName,
         purchaser_phone_number: formattedPurchaserPhone,
         shipping_address: concatenatedAddress,
-
         affiliate_name: user?.displayName || 'Dantel Affiliate',
         affiliate_phone_number: user?.phoneNumber || '',
         product_commission: Number(selectedProduct.commission),
@@ -662,11 +671,11 @@ export default function ChallengeScreen() {
           <View style={[styles.luxeCard, { backgroundColor: '#004c73' }]}>
             <View style={styles.luxeCardHeader}>
               <View>
-                <Text style={styles.luxeStatusText}>CURRENT STATUS</Text>
-                <Text style={styles.luxePlanTitle}>Your selling plan</Text>
+                <Text style={styles.luxeStatusText}>{t('current_status')}</Text>
+                <Text style={styles.luxePlanTitle}>{t('your_selling_plan')}</Text>
               </View>
               <View style={styles.challengePill}>
-                <Text style={styles.challengePillText}>Challenge</Text>
+                <Text style={styles.challengePillText}>{t('challenge')}</Text>
               </View>
             </View>
 
@@ -692,6 +701,12 @@ export default function ChallengeScreen() {
               placeholderTextColor="#9e9e9e"
               value={searchQuery}
               onChangeText={setSearchQuery}
+              onSubmitEditing={() => {
+                if (searchQuery.trim().length > 0) {
+                  navigateTo('challenge_search', { keyword: searchQuery.trim() });
+                }
+              }}
+              returnKeyType="search"
             />
           </View>
 
@@ -767,13 +782,18 @@ export default function ChallengeScreen() {
   // STATE 1: SELECTION SETUP ENTRY VIEW
   return (
     <SafeAreaView edges={['bottom']} style={[styles.mainWrapper, { backgroundColor: theme?.surfaceContainerLowest }]}>
-      <ScrollView contentContainerStyle={styles.scrollContainer} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        ref={scrollRef}
+        contentContainerStyle={styles.scrollContainer}
+        showsVerticalScrollIndicator={false}
+      >
         <View style={styles.headerBlock}>
-          <Text style={[styles.mainTitle, { color: theme?.onSurface }]}>Select your Bill</Text>
+          <Text style={[styles.mainTitle, { color: theme?.onSurface }]}>{t('select_your_bill')}</Text>
           <Text style={[styles.mainSubtitle, { color: theme?.onSurfaceVariant }]}>
-            Choose a specific goal you want to achieve through your sales commissions.
+            {t('choose_goal')}
           </Text>
         </View>
+
 
         <View style={styles.cardsGrid}>
           {GOAL_CARDS.map((card) => {
@@ -789,11 +809,26 @@ export default function ChallengeScreen() {
                     borderColor: isSelected ? theme?.primary : theme?.outlineVariant
                   }
                 ]}
-                onPress={() => setSelectedGoal(card.id)}
+                onPress={() => handleGoalSelection(card.id)} // Keeps exact raw string logic intact
               >
-                <MaterialCommunityIcons name={card.icon as any} size={28} color={isSelected ? theme?.primary : theme?.onSurface} />
-                <Text style={[styles.goalCardTitle, { color: theme?.onSurface }]}>{card.title}</Text>
-                <Text style={[styles.goalCardSubtitle, { color: theme?.onSurfaceVariant }]}>{card.subtitle}</Text>
+                <MaterialCommunityIcons
+                  name={card.icon as any}
+                  size={28}
+                  color={isSelected ? theme?.primary : theme?.onSurface}
+                />
+
+                {/* Only the text the user sees is wrapped and translated dynamically */}
+                <Text style={[styles.goalCardTitle, { color: theme?.onSurface }]}>
+                  {t(card.id) !== card.id ? t(card.id) : card.title}
+                </Text>
+
+                <Text style={[styles.goalCardSubtitle, { color: theme?.onSurfaceVariant }]}>
+                  {/* Dynamically matches your translation system framework keys */}
+                  {card.id === 'house_rent' ? t('annual_stability') :
+                    card.id === 'food' ? t('monthly_sustain') :
+                      card.id === 'school_fees' ? t('future_investment') :
+                        card.id === 'transport' ? t('commute_stability') : card.subtitle}
+                </Text>
               </TouchableOpacity>
             );
           })}
@@ -801,8 +836,8 @@ export default function ChallengeScreen() {
 
         <View style={[styles.sliderSection, { backgroundColor: theme?.surface, borderColor: theme?.outlineVariant }]}>
           <View style={styles.sliderHeaderRow}>
-            <Text style={[styles.sliderLabel, { color: theme?.onSurface }]}>Target Amount</Text>
-            <Text style={[styles.sliderValueText, { color: theme?.primary }]}>Br {targetAmount.toLocaleString()}</Text>
+            <Text style={[styles.sliderLabel, { color: theme?.onSurface }]}>{t('TargetAmount')}</Text>
+            <Text style={[styles.sliderValueText, { color: theme?.primary }]}>{t('Birr')} {targetAmount.toLocaleString()}</Text>
           </View>
           <CustomSlider
             min={2000}
@@ -827,7 +862,8 @@ export default function ChallengeScreen() {
             <ActivityIndicator color={theme?.onPrimary} />
           ) : (
             <Text style={[styles.startButtonText, { color: selectedGoal ? theme?.onPrimary : theme?.onSurfaceVariant }]}>
-              Start Challenge
+
+              {t('StartChallenge')}
             </Text>
           )}
         </TouchableOpacity>
@@ -843,8 +879,22 @@ const styles = StyleSheet.create({
   mainTitle: { ...Typography.headlineLg, marginBottom: 4 },
   mainSubtitle: { ...Typography.bodyMd, lineHeight: 20 },
 
-  cardsGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: Spacing.md, marginBottom: Spacing.xl },
-  goalCard: { width: '47%', padding: Spacing.md, borderRadius: Shapes.lg, borderWidth: 1.5, gap: Spacing.xs },
+  // Enforced Grid Architecture
+  cardsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    rowGap: 14,
+    columnGap: 10,
+    marginBottom: Spacing.xl
+  },
+  goalCard: {
+    width: '48.5%',
+    padding: Spacing.md,
+    borderRadius: Shapes.lg,
+    borderWidth: 1.5,
+    gap: Spacing.xs
+  },
   goalCardTitle: { ...Typography.labelLg, marginTop: Spacing.xs },
   goalCardSubtitle: { ...Typography.bodySm },
 

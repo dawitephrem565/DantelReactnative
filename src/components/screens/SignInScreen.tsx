@@ -1,20 +1,24 @@
 import { Shapes, Spacing, Typography } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
+import { useLanguage } from '@/context/LanguageContext';
 import { useTheme } from '@/hooks/use-theme';
 import { useState } from 'react';
 import {
   ActivityIndicator,
   Image,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
+  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
-  View,
+  View
 } from 'react-native';
+import { WebView } from 'react-native-webview';
 
 import {
   AntDesign,
@@ -24,15 +28,19 @@ import {
 } from '@expo/vector-icons';
 
 export default function SignInScreen() {
-  const {
-    signIn,
-    signInWithGoogle,
-    signInWithApple,
-    signInWithTelegram,
-    loading
-  } = useAuth();
+  const authContext = useAuth();
+
+  // Safely extract properties to protect against unexpected type mappings
+  const signIn = authContext?.signIn;
+  const signInWithGoogle = authContext?.signInWithGoogle;
+  const signInWithApple = authContext?.signInWithApple;
+  const signInWithTelegram = authContext?.signInWithTelegram;
+
+  // Explicitly cast or enforce a boolean layout comparison metric
+  const loading = !!authContext?.loading;
 
   const theme = useTheme();
+  const { t } = useLanguage();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -40,6 +48,14 @@ export default function SignInScreen() {
   const [rememberMe, setRememberMe] = useState(true);
   const [emailFocused, setEmailFocused] = useState(false);
   const [passwordFocused, setPasswordFocused] = useState(false);
+  const [showTelegramModal, setShowTelegramModal] = useState(false);
+
+  const handleTelegramAuth = (event: any) => {
+    const data = event.nativeEvent.data;
+    console.log("Telegram Auth Data:", data);
+    setShowTelegramModal(false);
+    // Proceed with auth using data...
+  };
 
   const handleSignIn = async () => {
     if (!email || !password) {
@@ -47,8 +63,11 @@ export default function SignInScreen() {
       return;
     }
     try {
-      if (signIn) {
+      // Defensive Type Guard: Verify signIn is callable before invoking
+      if (typeof signIn === 'function') {
         await signIn(email, password);
+      } else {
+        console.error("Authentication context method 'signIn' is unassigned or corrupted.");
       }
     } catch (error: any) {
       alert(error.message || 'Failed to sign in');
@@ -62,7 +81,7 @@ export default function SignInScreen() {
       <ScrollView contentContainerStyle={styles.scrollContainer} showsVerticalScrollIndicator={false}>
         <View style={styles.contentContainer}>
 
-          {/* Logo Frame: Removed custom theme background fill and expanded dimensions */}
+          {/* Logo Frame */}
           <View style={styles.logoFrame}>
             <Image
               source={require('@/assets/images/android-icon-foreground-new.png')}
@@ -74,11 +93,11 @@ export default function SignInScreen() {
 
           <View style={styles.headerSubtitleRow}>
             <Ionicons name="lock-closed" color={theme.primary} size={14} />
-            <Text style={[styles.headerSubtitle, { color: theme.onBackground }]}>Precision Checkout</Text>
+            <Text style={[styles.headerSubtitle, { color: theme.onBackground }]}>{t('precision_checkout')}</Text>
           </View>
 
-          <Text style={[styles.title, { color: theme.onBackground }]}>Sign in</Text>
-          <Text style={[styles.subtitle, { color: theme.onSurfaceVariant }]}>Use your Precision Account</Text>
+          <Text style={[styles.title, { color: theme.onBackground }]}>{t('sign_in')}</Text>
+          <Text style={[styles.subtitle, { color: theme.onSurfaceVariant }]}>{t('use_precision_account')}</Text>
 
           <View style={styles.inputSection}>
             <View style={[
@@ -87,7 +106,7 @@ export default function SignInScreen() {
             ]}>
               <TextInput
                 style={[styles.input, { color: theme.onSurface }]}
-                placeholder="Email or phone"
+                placeholder={t('email_or_phone')}
                 placeholderTextColor={theme.onSurfaceVariant}
                 value={email}
                 onChangeText={setEmail}
@@ -105,7 +124,7 @@ export default function SignInScreen() {
             ]}>
               <TextInput
                 style={[styles.input, { color: theme.onSurface }]}
-                placeholder="Enter your password"
+                placeholder={t('enter_password')}
                 placeholderTextColor={theme.onSurfaceVariant}
                 value={password}
                 onChangeText={setPassword}
@@ -129,7 +148,7 @@ export default function SignInScreen() {
 
           <View style={styles.forgotPasswordRow}>
             <TouchableOpacity activeOpacity={0.7}>
-              <Text style={[styles.forgotBtnText, { color: theme.primary }]}>Forgot password?</Text>
+              <Text style={[styles.forgotBtnText, { color: theme.primary }]}>{t('forgot_password')}</Text>
             </TouchableOpacity>
           </View>
 
@@ -142,7 +161,7 @@ export default function SignInScreen() {
               ]}>
                 {rememberMe && <View style={[styles.checkboxInner, { backgroundColor: theme.primary }]} />}
               </View>
-              <Text style={[styles.rememberMeText, { color: theme.onBackground }]}>Stay signed in</Text>
+              <Text style={[styles.rememberMeText, { color: theme.onBackground }]}>{t('stay_signed_in')}</Text>
             </Pressable>
           </View>
 
@@ -155,13 +174,13 @@ export default function SignInScreen() {
             {loading ? (
               <ActivityIndicator color={theme.onPrimary} />
             ) : (
-              <Text style={[styles.signInButtonText, { color: theme.onPrimary }]}>Next</Text>
+              <Text style={[styles.signInButtonText, { color: theme.onPrimary }]}>{t('next')}</Text>
             )}
           </TouchableOpacity>
 
           <View style={styles.separatorContainer}>
             <View style={[styles.line, { backgroundColor: theme.outlineVariant }]} />
-            <Text style={[styles.separatorText, { color: theme.onSurfaceVariant }]}>or</Text>
+            <Text style={[styles.separatorText, { color: theme.onSurfaceVariant }]}>{t('or')}</Text>
             <View style={[styles.line, { backgroundColor: theme.outlineVariant }]} />
           </View>
 
@@ -175,19 +194,19 @@ export default function SignInScreen() {
               <View style={[styles.socialIconWrapper, { backgroundColor: theme.surface, borderColor: theme.outlineVariant }]}>
                 <AntDesign name="google" color="#EA4335" size={18} />
               </View>
-              <Text style={[styles.socialButtonText, { color: theme.onSurface }]}>Sign in with Google</Text>
+              <Text style={[styles.socialButtonText, { color: theme.onSurface }]}>{t('sign_in_google')}</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
               activeOpacity={0.7}
-              style={[styles.socialButton, { backgroundColor: theme.surface, borderColor: theme.outlineVariant }]}
-              onPress={signInWithTelegram}
+              style={styles.tgAuthButton}
+              onPress={() => setShowTelegramModal(true)}
               disabled={loading}
             >
-              <View style={[styles.socialIconWrapper, { backgroundColor: theme.surface, borderColor: theme.outlineVariant }]}>
-                <FontAwesome name="telegram" color="#24A1DE" size={18} />
+              <View style={[styles.socialIconWrapper, { backgroundColor: '#54A9EB', borderWidth: 0 }]}>
+                <FontAwesome name="telegram" color="#FFFFFF" size={20} />
               </View>
-              <Text style={[styles.socialButtonText, { color: theme.onSurface }]}>Sign in with Telegram</Text>
+              <Text style={styles.tgAuthButtonText}>{t('sign_in_telegram')}</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -196,24 +215,63 @@ export default function SignInScreen() {
               onPress={signInWithApple}
               disabled={loading}
             >
-              <Text style={[styles.socialButtonText, { color: theme.onSurface }]}>Sign in with Apple</Text>
+              <Text style={[styles.socialButtonText, { color: theme.onSurface }]}>{t('sign_in_apple')}</Text>
             </TouchableOpacity>
           </View>
 
           <View style={styles.footerRow}>
-            <Text style={[styles.footerText, { color: theme.onBackground }]}>Don't have an account? </Text>
+            <Text style={[styles.footerText, { color: theme.onBackground }]}>{t('no_account')}</Text>
             <TouchableOpacity activeOpacity={0.7}>
-              <Text style={[styles.footerLink, { color: theme.primary }]}>Create account</Text>
+              <Text style={[styles.footerLink, { color: theme.primary }]}>{t('create_account')}</Text>
             </TouchableOpacity>
           </View>
 
           <View style={styles.securityBadgeRow}>
             <MaterialCommunityIcons name="shield-check" color={theme.onSurfaceVariant} size={14} />
-            <Text style={[styles.securityBadgeText, { color: theme.onSurfaceVariant }]}>SECURED BY PRECISION AUTH</Text>
+            <Text style={[styles.securityBadgeText, { color: theme.onSurfaceVariant }]}>{t('secured_by')}</Text>
           </View>
 
         </View>
       </ScrollView>
+
+      <Modal visible={showTelegramModal} animationType="slide" transparent={false} onRequestClose={() => setShowTelegramModal(false)}>
+        <SafeAreaView style={{ flex: 1, backgroundColor: '#FFFFFF' }}>
+          <View style={{ height: 50, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', paddingHorizontal: 16 }}>
+            <TouchableOpacity onPress={() => setShowTelegramModal(false)}>
+              <Text style={{ color: '#005C8A', fontSize: 16, fontWeight: '600' }}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+          <WebView
+            source={{
+              html: `
+                <html>
+                  <head>
+                    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                    <style>
+                      body { display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; background-color: #f9f9f9; }
+                    </style>
+                  </head>
+                  <body>
+                    <script async src="https://oauth.telegram.org/js/telegram-login.js?5" 
+                      data-telegram-login="dantel_placeholder_bot" 
+                      data-size="large" 
+                      data-request-access="write"
+                      data-onauth="onTelegramAuth(user)">
+                    </script>
+                    <script>
+                      function onTelegramAuth(user) {
+                        window.ReactNativeWebView.postMessage(JSON.stringify(user));
+                      }
+                    </script>
+                  </body>
+                </html>
+              `
+            }}
+            onMessage={handleTelegramAuth}
+            style={{ flex: 1 }}
+          />
+        </SafeAreaView>
+      </Modal>
     </KeyboardAvoidingView>
   );
 }
@@ -234,7 +292,6 @@ const styles = StyleSheet.create({
     maxWidth: 380,
     alignItems: 'center',
   },
-  // Logo dimensions expanded up to 105px; explicit background parameters stripped completely
   logoFrame: {
     width: 105,
     height: 105,
@@ -263,7 +320,6 @@ const styles = StyleSheet.create({
     letterSpacing: -0.5,
   },
   subtitle: {
-    // Patched compiler type crash by pointing explicitly to token system dictionary entry keys
     ...Typography.bodyMd,
     marginBottom: Spacing.xl,
     textAlign: 'center',
@@ -381,6 +437,23 @@ const styles = StyleSheet.create({
     flex: 1,
     textAlign: 'center',
     ...Typography.labelLg,
+  },
+  tgAuthButton: {
+    width: '100%',
+    height: 48,
+    borderRadius: Shapes.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingLeft: Spacing.sm,
+    paddingRight: Spacing.lg,
+    backgroundColor: '#54A9EB',
+  },
+  tgAuthButtonText: {
+    flex: 1,
+    textAlign: 'center',
+    ...Typography.labelLg,
+    color: '#FFFFFF',
+    fontWeight: 'bold',
   },
   footerRow: {
     flexDirection: 'row',

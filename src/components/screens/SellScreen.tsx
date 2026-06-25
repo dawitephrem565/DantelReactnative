@@ -1,4 +1,5 @@
 import { Spacing } from '@/constants/theme';
+import { useLanguage } from '@/context/LanguageContext';
 import { useTheme } from '@/hooks/use-theme';
 import {
   Ionicons,
@@ -20,9 +21,12 @@ import Svg, { Path } from 'react-native-svg';
 
 // --- SERVICE OR SYSTEM INTERFACE LAYERS ---
 import { supabase } from '@/lib/supabaseClient';
-import auth from '@react-native-firebase/auth';
 import StoreDashboardScreen from './StoreDashboardScreen';
 import StoreSetupWorkflow from './StoreSetupWorkflow';
+import { Platform, Linking } from 'react-native';
+
+// ✅ CORRECT IMPORT: Let Metro handle routing automatically behind the scenes
+import { getNativeUid } from '@/lib/authHelper';
 
 const TimerIllustration = ({ color = '#0c1b3a', size = 80 }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
@@ -33,6 +37,7 @@ const TimerIllustration = ({ color = '#0c1b3a', size = 80 }) => (
 
 export default function SellScreen() {
   const theme = useTheme() as any;
+  const { t } = useLanguage();
   const [checkingStore, setCheckingStore] = useState(true);
   const [existingStoreId, setExistingStoreId] = useState<string | null>(null);
   const [isWorkflowModalVisible, setIsWorkflowModalVisible] = useState(false);
@@ -41,11 +46,12 @@ export default function SellScreen() {
   const [isComingSoonVisible, setIsComingSoonVisible] = useState(false);
   const [activeFeatureTitle, setActiveFeatureTitle] = useState('');
 
-  const user = auth().currentUser;
+  // Gracefully handle user contexts across runtime environments
+  const userUid = getNativeUid();
 
   useEffect(() => {
     async function checkUserStoreOwnership() {
-      if (!user?.uid) {
+      if (!userUid) {
         setCheckingStore(false);
         return;
       }
@@ -54,7 +60,7 @@ export default function SellScreen() {
         const { data, error } = await supabase
           .from('stores')
           .select('id')
-          .eq('owner_id', user.uid)
+          .eq('owner_id', userUid)
           .maybeSingle();
 
         if (error) throw error;
@@ -70,11 +76,19 @@ export default function SellScreen() {
     }
 
     checkUserStoreOwnership();
-  }, [user?.uid]);
+  }, [userUid]);
 
   const handleFeaturePress = (featureTitle: string) => {
     setActiveFeatureTitle(featureTitle);
     setIsComingSoonVisible(true);
+  };
+
+  const handleCheckUpdate = () => {
+    if (Platform.OS === 'ios') {
+      Linking.openURL('https://apps.apple.com/us/app/dantel/id6499196586');
+    } else {
+      Linking.openURL('https://play.google.com/store/apps/details?id=com.filenber.Pulto&hl=en');
+    }
   };
 
   const handleWorkflowFinished = (accountData: any) => {
@@ -97,7 +111,7 @@ export default function SellScreen() {
   if (existingStoreId) {
     return (
       <SafeAreaView style={[styles.safeAreaFrame, { backgroundColor: '#F8F9FB' }]}>
-        <StoreDashboardScreen storeId={existingStoreId} ownerId={user?.uid || ''} />
+        <StoreDashboardScreen storeId={existingStoreId} ownerId={userUid || ''} />
       </SafeAreaView>
     );
   }
@@ -144,7 +158,7 @@ export default function SellScreen() {
             <View style={[styles.iconContainer, { backgroundColor: '#ECFDF5' }]}>
               <MaterialCommunityIcons name="account-group-outline" size={22} color="#059669" />
             </View>
-            <Text style={[styles.cardMainTitle, { color: '#0F172A' }]}>Find Partner</Text>
+            <Text style={[styles.cardMainTitle, { color: '#0F172A' }]}>{t('find_partner')}</Text>
             <Text style={[styles.cardSubTitle, { color: '#94A3B8' }]}>Collab & Grow</Text>
           </TouchableOpacity>
 
@@ -152,16 +166,18 @@ export default function SellScreen() {
             <View style={[styles.iconContainer, { backgroundColor: '#FFF7ED' }]}>
               <MaterialCommunityIcons name="folder-open-outline" size={20} color="#EA580C" />
             </View>
-            <Text style={[styles.cardMainTitle, { color: '#0F172A' }]}>Find Gigs</Text>
+            <Text style={[styles.cardMainTitle, { color: '#0F172A' }]}>{t('find_gigs')}</Text>
             <Text style={[styles.cardSubTitle, { color: '#94A3B8' }]}>Service requests</Text>
           </TouchableOpacity>
         </View>
       </ScrollView>
 
+      {/* Here we pass the explicit ownerId context down to the workflow modal */}
       <StoreSetupWorkflow
         visible={isWorkflowModalVisible}
         onClose={() => setIsWorkflowModalVisible(false)}
         onSetupComplete={handleWorkflowFinished}
+        ownerId={userUid}
       />
 
       <Modal visible={isComingSoonVisible} animationType="slide" transparent={true} onRequestClose={() => setIsComingSoonVisible(false)}>
@@ -173,10 +189,13 @@ export default function SellScreen() {
               <TimerIllustration color="#EF4444" size={60} />
               <ActivityIndicator size="small" color="#EF4444" style={styles.absoluteSpinnerRing} />
             </View>
-            <Text style={[styles.comingSoonHeadingText, { color: '#0F172A' }]}>{activeFeatureTitle ? `${activeFeatureTitle} Coming Soon!` : 'Coming Soon!'}</Text>
-            <Text style={[styles.comingSoonDescriptionPara, { color: '#64748B' }]}>This feature will be available soon. Stay tuned while we build something incredible for your business scaling workflows!</Text>
-            <TouchableOpacity style={[styles.bottomSheetCloseActionButton, { backgroundColor: '#005C8A' }]} activeOpacity={0.8} onPress={() => setIsComingSoonVisible(false)}>
-              <Text style={[styles.closeButtonLabelTextText, { color: '#FFFFFF' }]}>Close</Text>
+            <Text style={[styles.comingSoonHeadingText, { color: '#0F172A' }]}>{t('commission_soon')}</Text>
+            <Text style={[styles.comingSoonDescriptionPara, { color: '#64748B' }]}>{t('feature_available_soon')}</Text>
+            <TouchableOpacity style={[styles.bottomSheetCloseActionButton, { backgroundColor: '#005C8A' }]} activeOpacity={0.8} onPress={handleCheckUpdate}>
+              <Text style={[styles.closeButtonLabelTextText, { color: '#FFFFFF' }]}>Check Update</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={{ marginTop: 16 }} activeOpacity={0.8} onPress={() => setIsComingSoonVisible(false)}>
+              <Text style={{ color: '#64748B', fontSize: 14, fontWeight: '600' }}>Cancel</Text>
             </TouchableOpacity>
           </View>
         </View>

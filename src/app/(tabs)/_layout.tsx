@@ -5,8 +5,8 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 // Icons
 import GlobalDrawerLayout from '@/components/ui/GlobalDrawerLayout';
 import { Typography } from '@/constants/theme';
-import { DrawerProvider, useDrawer } from '@/context/DrawerContext';
 import { useAuth } from '@/context/AuthContext';
+import { DrawerProvider, useDrawer } from '@/context/DrawerContext';
 import { useTheme } from '@/hooks/use-theme';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 
@@ -71,7 +71,7 @@ export default function TabLayout() {
                   headerTitle: 'Sell',
                   headerLeft: () => <HeaderMenuButton theme={theme} />,
                   headerRight: () => <HeaderBell theme={theme} />,
-                  tabBarLabel: 'Plus',
+                  tabBarLabel: 'Sell',
                   tabBarIcon: ({ color }) => <MaterialCommunityIcons name="plus-circle-outline" size={26} color={color} />,
                 }}
               />

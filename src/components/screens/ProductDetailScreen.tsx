@@ -1,3 +1,4 @@
+import { useLanguage } from '@/context/LanguageContext';
 import { useNavigation } from '@/context/NavigationContext';
 import { useTheme } from '@/hooks/use-theme';
 import { Feather, Ionicons } from '@expo/vector-icons';
@@ -14,7 +15,7 @@ import {
   TouchableOpacity,
   View
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const { width, height } = Dimensions.get('window');
 
@@ -25,8 +26,11 @@ const PremiumTrophyIcon = () => (
 );
 
 export default function ProductDetailScreen() {
+  // Add this hook call right at the top of your functional component definition:
+  const insets = useSafeAreaInsets();
   const { selectedProduct, navigateTo } = useNavigation();
   const theme = useTheme();
+  const { t } = useLanguage();
 
   const [quantity, setQuantity] = useState(1);
   const [isLiked, setIsLiked] = useState(false);
@@ -52,7 +56,7 @@ export default function ProductDetailScreen() {
 
   if (!selectedProduct) return null;
 
-  const basePrice = detailedProduct?.direct?.product_price || detailedProduct?.product_price || selectedProduct.product_price;
+  const basePrice = detailedProduct?.direct?.total_to_pay || detailedProduct?.total_to_pay || selectedProduct.product_price;
 
   // Real-time calculation reflecting both quantity updates instantly
   const totalPrice = basePrice * quantity;
@@ -78,13 +82,18 @@ export default function ProductDetailScreen() {
   };
 
   return (
-    <View style={[styles.wrapper, { backgroundColor: '#FDFDFD' }]}>
-      {/* --- PREMIUM BRANDED HEADER SEGMENT (image_7c2c88.jpg) --- */}
+
+    // 1. Change the main wrapper to a simple <View> to prevent double-clipping padding bugs
+    <View style={[styles.wrapper, { flex: 1, backgroundColor: '#FDFDFD' }]}>
+
+      {/* PREMIUM BRANDED HEADER SEGMENT */}
       <SafeAreaView edges={['top']} style={styles.brandedNavbarHeader}>
         <TouchableOpacity onPress={() => router.back()} style={styles.navbarActionTouch}>
           <Ionicons name="arrow-back" size={22} color="#0F172A" />
         </TouchableOpacity>
-        <Text style={styles.navbarBrandLogoHeadline}>DANTEL</Text>
+        <Text style={styles.navbarBrandLogoHeadline} numberOfLines={1}>
+          {selectedProduct.product_name || 'DANTEL'}
+        </Text>
         <TouchableOpacity style={styles.navbarActionTouch} onPress={() => setIsLiked(!isLiked)}>
           <View style={styles.badgeIconWrapper}>
             <Feather name="shopping-bag" size={20} color="#0F172A" />
@@ -97,8 +106,6 @@ export default function ProductDetailScreen() {
         {/* Main Product Frame Studio Canvas */}
         <View style={[styles.imageContainer, { backgroundColor: '#E2E2E5' }]}>
           <Image source={{ uri: selectedProduct.product_image }} style={styles.mainImage} />
-
-          {/* FLASH SALE EXCLUSIVE CAPSULE OVERLAY */}
           <View style={styles.flashSaleAbsoluteCapsule}>
             <Text style={styles.flashSaleLabelText}>FLASH SALE</Text>
           </View>
@@ -109,47 +116,54 @@ export default function ProductDetailScreen() {
           <Text style={styles.categoryBadge}>{selectedProduct.product_category || 'EQUESTRIAN SERIES'}</Text>
           <Text style={styles.productNameText}>{selectedProduct.product_name}</Text>
 
-          {/* Price Container row directly updates when counter increases */}
           <View style={styles.priceRowContainerStack}>
             <Text style={styles.mainPriceText}>Br {totalPrice.toLocaleString()}</Text>
             <Text style={styles.strikeThroughOriginalPriceText}>Br {originalTotalPrice.toLocaleString()}</Text>
           </View>
 
-          {/* STOCK ASSURANCE SUB-ROW */}
           <View style={styles.stockAvailabilityRowSummary}>
             <View style={styles.greenStatusDotNode} />
-            <Text style={styles.stockStatusLabelStringText}>In Stock, Ships within 24 hours</Text>
+            <Text style={styles.stockStatusLabelStringText}>{t('in_stock')}, Ships within 24 hours</Text>
           </View>
 
           <View style={styles.horizontalHairlineDividerSplitter} />
 
-
-
-          <Text style={styles.descriptionHeader}>Description</Text>
-
+          <Text style={styles.descriptionHeader}>{t('description')}</Text>
           <Text style={styles.descriptionBody}>
             {detailedProduct?.product_descr ||
               (selectedProduct as any).product_description ||
               (selectedProduct as any).description ||
-              `${selectedProduct.product_name || 'This premium selection'} is fully authenticated through Dantel networks. Engineered to deliver high-fidelity durability.`}
+              `${selectedProduct.product_name || 'This premium selection'} is fully authenticated through Dantel networks.`}
           </Text>
 
-          {/* COMPLIMENTARY SHIPPING VALUE ASSURANCE BANNER CARD */}
           <View style={styles.complimentaryShippingBannerCardBox}>
             <Feather name="truck" size={20} color="#1E3A8A" style={{ marginTop: 2 }} />
             <View style={{ flex: 1, gap: 3 }}>
               <Text style={styles.shippingCardBoldTitleHeader}>Complimentary Shipping</Text>
               <Text style={styles.shippingCardBodySubtextDescription}>
-                Enjoy free express shipping and returns on all standard catalog orders. Tax and local state duties calculated safely at checkout.
+                Enjoy free express shipping and returns on all standard catalog orders.
               </Text>
             </View>
           </View>
         </View>
-        <View style={{ height: 140 }} />
+        {/* Keeps scroll clearance comfortable above the bottom menu actions layer */}
+        <View style={{ height: 160 }} />
       </ScrollView>
 
       {/* Primary Fixed Horizontal Purchase Dashboard Control Tool-Belt */}
-      <View style={styles.bottomPurchaseDashboard}>
+      {/* FIX: Injected contextual safe device-level system paddings directly below */}
+      <View style={[
+        styles.bottomPurchaseDashboard,
+        {
+          position: 'absolute',
+          bottom: 0,
+          left: 0,
+          right: 0,
+          // If device bottom inset is detected (like an iPhone 15/16), append it dynamically. Otherwise, use standard default spacing.
+          paddingBottom: insets.bottom > 0 ? insets.bottom : 16,
+          height: undefined // Disables the rigid fixed height restriction so dynamic scaling stays smooth
+        }
+      ]}>
         <View style={styles.bottomPriceBlock}>
           <Text style={styles.bottomPriceLabel}>TOTAL AMOUNT</Text>
           <Text style={styles.bottomPrice}>Br {totalPrice.toLocaleString()}</Text>
@@ -167,11 +181,12 @@ export default function ProductDetailScreen() {
           </TouchableOpacity>
         </View>
 
-        <TouchableOpacity style={styles.primaryBuyBtn} onPress={() => navigateTo('checkout', { quantity })}>
-          <Text style={styles.primaryBuyBtnText}>Buy Now</Text>
+        <TouchableOpacity style={styles.primaryBuyBtn} onPress={() => navigateTo('checkout', { quantity, total_price: totalPrice })}>
+          <Text style={styles.primaryBuyBtnText}>{t('order_now')}</Text>
         </TouchableOpacity>
       </View>
     </View>
+
   );
 }
 
@@ -197,11 +212,13 @@ const styles = StyleSheet.create({
     alignItems: 'center'
   },
   navbarBrandLogoHeadline: {
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: '800',
     color: '#0D3859',
-    letterSpacing: 1.5,
-    textAlign: 'center'
+    letterSpacing: 0.5,
+    textAlign: 'center',
+    flex: 1,
+    paddingHorizontal: 8,
   },
   badgeIconWrapper: {
     position: 'relative'

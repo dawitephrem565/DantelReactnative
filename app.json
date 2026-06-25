@@ -10,6 +10,8 @@
     "ios": {
       "icon": "./assets/images/ios_app_icon_production/screen.png",
       "bundleIdentifier": "com.filenber.Pulto",
+      "buildNumber": "214",
+      "deploymentTarget": "14.0",
       "googleServicesFile": "./GoogleService-Info.plist",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
@@ -18,12 +20,10 @@
     "android": {
       "package": "com.filenber.Pulto",
       "googleServicesFile": "./google-services.json",
-      "versionCode": 213,
+      "versionCode": 214,
       "adaptiveIcon": {
         "backgroundColor": "#005c8f",
-        "foregroundImage": "./assets/images/android_adaptive_foreground_production/screen.png",
-        "backgroundImage": "./assets/images/a_solid_high_resolution_1080x1080_square_of_pure_deep_ocean_blue_005c8f._no/screen.png",
-        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+        "foregroundImage": "./assets/images/android_adaptive_foreground_production/screen.png"
       },
       "predictiveBackGestureEnabled": false
     },
@@ -47,12 +47,18 @@
         "expo-build-properties",
         {
           "ios": {
-            "useModularHeaders": true
+            "useFrameworks": "static",
+            "forceStaticLinking": [
+              "RNFBApp",
+              "RNFBMessaging",
+              "RNFBAuth"
+            ]
           }
         }
       ],
-      "expo-build-properties",
+      "@react-native-firebase/app",
       "@react-native-firebase/auth",
+      "@react-native-firebase/messaging",
       "expo-web-browser",
       "expo-sharing",
       "expo-image"

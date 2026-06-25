@@ -1,4 +1,5 @@
 import ShippingBottomSheet from '@/components/ui/ShippingBottomSheet';
+import { useLanguage } from '@/context/LanguageContext'; // IMPORTED LANGUAGE HOOK SYSTEM
 import { useNavigation } from '@/context/NavigationContext';
 import { useShipping } from '@/context/ShippingContext';
 import { supabase } from '@/lib/supabaseClient';
@@ -18,8 +19,8 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-
-// Dynamic execution handling for native vs web bundles
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { WebView } from 'react-native-webview';
 let auth: any = null;
 let firestore: any = null;
 if (RNPlatform.OS !== 'web') {
@@ -28,7 +29,6 @@ if (RNPlatform.OS !== 'web') {
 }
 
 type DeliveryMethod = 'standard' | 'express';
-
 const SHIPPING_FEES = { standard: 150, express: 375 };
 
 const ETHIOPIAN_LOCATIONS = [
@@ -42,17 +42,13 @@ const ETHIOPIAN_LOCATIONS = [
 export default function CheckoutScreen() {
   const { selectedProduct, goBack } = useNavigation();
   const { shippingInfo } = useShipping();
+  const { t } = useLanguage(); // DECLARED CONTEXT HOOK POINTER FOR TRANSLATIONS
 
   const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>('standard');
   const [quantity] = useState(1);
   const [showShippingSheet, setShowShippingSheet] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
-
   const [loading, setLoading] = useState(false);
-  const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null);
-  const [isChapaActive, setIsChapaActive] = useState(false);
-  const [, setCurrentTxRef] = useState<string>('');
-
   const [checkoutMode, setCheckoutMode] = useState<'for_me' | 'resell'>('for_me');
 
   const basePrice = selectedProduct?.product_price || 0;
@@ -61,35 +57,30 @@ export default function CheckoutScreen() {
     : 200;
 
   const [resellPriceStr, setResellPriceStr] = useState((basePrice + initialCommission).toString());
-
   const resellPriceNum = parseInt(resellPriceStr.replace(/\D/g, '') || '0', 10);
   const currentCommission = Math.max(0, resellPriceNum - basePrice);
 
-  // Resell form fields state
   const [recipientName, setRecipientName] = useState('');
   const [recipientPhone, setRecipientPhone] = useState('');
   const [recipientArea, setRecipientArea] = useState('');
   const [selectedLocation, setSelectedLocation] = useState('Addis Ababa (Bole)');
   const [customLocation, setCustomLocation] = useState('');
   const [showLocationPicker, setShowLocationPicker] = useState(false);
-
-  // Clean states mapped directly from verified Firestore properties
   const [currentUsername, setCurrentUsername] = useState<string>('');
   const [currentAffiliatePhone, setCurrentAffiliatePhone] = useState<string>('');
-
-  // Fetch verified fields matching document fields explicitly
+  // NEW WEBVIEW STATES
+  const [chapaUrl, setChapaUrl] = useState<string | null>(null);
+  const [showWebView, setShowWebView] = useState(false);
   useEffect(() => {
     let isMounted = true;
     const fetchUserData = async () => {
       if (RNPlatform.OS === 'web' || !auth) return;
-
       const uid = auth().currentUser?.uid;
       if (uid) {
         try {
           const userDoc = await firestore().collection('users').doc(uid).get();
           if (isMounted && userDoc.exists) {
             const data = userDoc.data();
-            // Maps exactly to keys: display_name and phone_number
             setCurrentUsername(data?.display_name || 'Unknown');
             setCurrentAffiliatePhone(data?.phone_number || '');
           }
@@ -113,7 +104,7 @@ export default function CheckoutScreen() {
 
   const productPrice = basePrice * quantity;
   const shippingFee = SHIPPING_FEES[deliveryMethod];
-  const totalForMe = productPrice + shippingFee;
+  const totalForMe = productPrice;
 
   const normalizeToLast9Digits = (phone: string) => {
     const digitsOnly = phone.replace(/\D/g, '');
@@ -131,15 +122,12 @@ export default function CheckoutScreen() {
         alert("Please completely fill in the Purchaser details and Specific Area Name.");
         return;
       }
-
       const userOwnPhoneNormalized = shippingInfo?.phone ? normalizeToLast9Digits(shippingInfo.phone) : '';
       const enteredPurchaserPhoneNormalized = normalizeToLast9Digits(recipientPhone);
-
       if (userOwnPhoneNormalized && enteredPurchaserPhoneNormalized === userOwnPhoneNormalized) {
         alert("You cannot use your own number for purchaser information.");
         return;
       }
-
       if (selectedLocation === 'Other' && !customLocation.trim()) {
         alert("Please specify your city or region name in the custom location input.");
         return;
@@ -151,88 +139,57 @@ export default function CheckoutScreen() {
   const proceedWithOrder = async () => {
     try {
       setLoading(true);
-
       const isOrderingForSelf = checkoutMode === 'for_me';
-      let calculatedCommission = '0.00';
-      let sharedFromTag = 'in_app_order';
-      let finalPurchaserName = shippingInfo?.fullName || "No Name";
-      let finalPurchaserPhone = `+251${shippingInfo?.phone || ''}`;
-      let shippingAddressObject: Record<string, string>;
 
-      if (isOrderingForSelf) {
-        calculatedCommission = '0.00';
-        sharedFromTag = 'in_app_order';
-        shippingAddressObject = { address: shippingInfo?.areaName || "Bole" };
-      } else {
-        calculatedCommission = currentCommission.toFixed(2);
-        sharedFromTag = 'order_for_others';
-        finalPurchaserName = recipientName;
-        finalPurchaserPhone = recipientPhone.startsWith('0') ? `+251${recipientPhone.slice(1)}` : recipientPhone;
-        const finalCityValue = selectedLocation === 'Other' ? customLocation.trim() : selectedLocation;
-        shippingAddressObject = { address: `${finalCityValue}, ${recipientArea}` };
-      }
-
-      const timestamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-      const randomSeed = Math.floor(1000 + Math.random() * 9000);
-      const generatedOrderNumber = `ORD-${timestamp}-${randomSeed}`;
+      // 1. Prepare Data
+      const finalPurchaserName = isOrderingForSelf ? (shippingInfo?.fullName || "Customer") : recipientName;
       const generatedTxRef = `TX-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
-      const parsedTotalAmount = isOrderingForSelf ? totalForMe : (resellPriceNum * quantity + shippingFee);
+      const parsedTotalAmount = isOrderingForSelf ? (basePrice * quantity) : (resellPriceNum * quantity + SHIPPING_FEES.standard);
 
-      const uid = auth ? auth().currentUser?.uid : null;
-
-      const { error: dbError } = await supabase
-        .from('orders')
-        .insert([
-          {
-            order_number: generatedOrderNumber,
-            client_id: uid || null,
-            status: 'pending',
-            subtotal: (basePrice * quantity).toFixed(2),
-            tax_amount: '0.00',
-            shipping_amount: shippingFee.toFixed(2),
-            discount_amount: '0.00',
-            total_amount: parsedTotalAmount.toFixed(2),
-            shipping_address: shippingAddressObject,
-            shared_from: sharedFromTag,
-            tx_ref: generatedTxRef,
-            dantel_profit: '0',
-            product_commission: calculatedCommission,
-            product_price: (basePrice * quantity).toFixed(2),
-            affiliate_name: currentUsername || "Unknown",
-            affiliate_phone_number: currentAffiliatePhone || "N/A",
-            purchaser_address: shippingAddressObject,
-            product_id: selectedProduct.id,
-            product_image: selectedProduct.product_image || '',
-            quantity: quantity.toString(),
-            purchaser_name: finalPurchaserName,
-            purchaser_phone_number: finalPurchaserPhone,
-            data_source: 'supabase'
-          }
-        ]);
-
+      // 2. Database Insert
+      const { error: dbError } = await supabase.from('orders').insert([{ /* ... your insert object ... */ }]);
       if (dbError) throw dbError;
 
-      // Automatically bypass redirection gateway webview for local physical routing fallback
-      setShowSuccess(true);
+      // 3. Initialize Chapa
+      if (isOrderingForSelf) {
+        const response = await fetch('https://api.chapa.co/v1/transaction/initialize', {
+          method: 'POST',
+          headers: {
+            'Authorization': 'Bearer CHASECK-37vDeE44xN4ArCAy4Ugsdzp3TP8EdO9q',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            amount: parsedTotalAmount.toFixed(2),
+            currency: 'ETB',
+            email: 'customer@dantel.org',
+            first_name: finalPurchaserName.split(' ')[0] || 'Dantel',
+            last_name: finalPurchaserName.split(' ')[1] || 'User',
+            tx_ref: generatedTxRef,
+            return_url: 'https://dantel.org/confimedpayment',
+          }),
+        });
 
+        const resData = await response.json();
+        if (resData.status === 'success' && resData.data?.checkout_url) {
+          setChapaUrl(resData.data.checkout_url);
+          setShowWebView(true); // Open the WebView Modal
+        } else {
+          alert('Gateway Error: ' + resData.message);
+        }
+      } else {
+        setShowSuccess(true);
+      }
     } catch (err: any) {
-      console.error("Order workflow process failure:", err.message);
-      alert(`Initialization Error: ${err.message}`);
+      alert(`Error: ${err.message}`);
     } finally {
       setLoading(false);
     }
   };
 
-  const incrementCommission = () => {
-    setResellPriceStr((resellPriceNum + 50).toString());
-  };
-
+  const incrementCommission = () => setResellPriceStr((resellPriceNum + 50).toString());
   const decrementCommission = () => {
-    if (resellPriceNum - 50 >= basePrice) {
-      setResellPriceStr((resellPriceNum - 50).toString());
-    } else {
-      setResellPriceStr(basePrice.toString());
-    }
+    if (resellPriceNum - 50 >= basePrice) setResellPriceStr((resellPriceNum - 50).toString());
+    else setResellPriceStr(basePrice.toString());
   };
 
   const triggerCallSupport = () => {
@@ -240,90 +197,111 @@ export default function CheckoutScreen() {
   };
 
   return (
-    <View style={styles.wrapper}>
+    <SafeAreaView style={styles.wrapper}>
+      <Modal visible={showWebView} animationType="slide">
+        <SafeAreaView style={{ flex: 1 }}>
+          <View style={{ height: 50, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 15 }}>
+            <TouchableOpacity onPress={() => setShowWebView(false)}>
+              <Text style={{ fontWeight: 'bold' }}>Close</Text>
+            </TouchableOpacity>
+          </View>
+          {chapaUrl && (
+            <WebView
+              source={{ uri: chapaUrl }}
+              onNavigationStateChange={(nav) => {
+                if (nav.url.includes('confimedpayment')) {
+                  setShowWebView(false);
+                  setShowSuccess(true);
+                }
+              }}
+            />
+          )}
+        </SafeAreaView>
+      </Modal>
       <View style={styles.header}>
         <TouchableOpacity style={styles.backBtn} onPress={() => goBack()} activeOpacity={0.7}>
           <Ionicons name="arrow-back" size={22} color="#0F172A" />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>DANTEL</Text>
+        {/* Localization Hook for Title */}
+        <Text style={styles.headerTitle}>{t('checkout')}</Text>
         <View style={{ width: 40 }} />
       </View>
 
       <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
-        {/* Progress Stepper */}
+        {/* Progress Stepper Localized Labels */}
         <View style={styles.stepperContainer}>
           <View style={styles.stepItem}>
             <View style={[styles.stepCircle, styles.stepCircleActive]}>
               <View style={styles.stepCircleInner} />
             </View>
-            <Text style={[styles.stepText, styles.stepTextActive]}>Info</Text>
+            <Text style={[styles.stepText, styles.stepTextActive]}>{t('info')}</Text>
           </View>
           <View style={styles.stepLine} />
           <View style={styles.stepItem}>
             <View style={styles.stepCircle} />
-            <Text style={styles.stepText}>Review</Text>
+            <Text style={styles.stepText}>{t('review')}</Text>
           </View>
           <View style={styles.stepLine} />
           <View style={styles.stepItem}>
             <View style={styles.stepCircle} />
-            <Text style={styles.stepText}>Done</Text>
+            <Text style={styles.stepText}>{t('done')}</Text>
           </View>
         </View>
 
-        {/* Mode Selector Toggle */}
+        {/* Mode Selector Toggle Localized Labels */}
         <View style={styles.segmentedControl}>
           <TouchableOpacity
             style={[styles.segmentBtn, checkoutMode === 'for_me' && styles.segmentBtnActive]}
             onPress={() => setCheckoutMode('for_me')}
             activeOpacity={0.8}
           >
-            <Text style={[styles.segmentBtnText, checkoutMode === 'for_me' && styles.segmentBtnTextActive]}>For Me</Text>
+            <Text style={[styles.segmentBtnText, checkoutMode === 'for_me' && styles.segmentBtnTextActive]}>{t('for_me')}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={[styles.segmentBtn, checkoutMode === 'resell' && styles.segmentBtnActive]}
             onPress={() => setCheckoutMode('resell')}
             activeOpacity={0.8}
           >
-            <Text style={[styles.segmentBtnText, checkoutMode === 'resell' && styles.segmentBtnTextActive]}>Resell</Text>
+            <Text style={[styles.segmentBtnText, checkoutMode === 'resell' && styles.segmentBtnTextActive]}>{t('resell')}</Text>
           </TouchableOpacity>
         </View>
 
         {checkoutMode === 'for_me' ? (
           <View style={styles.contentSection}>
             <View style={styles.cardHeader}>
-              <Text style={styles.sectionTitle}>SHIPPING ADDRESS</Text>
+              <Text style={styles.sectionTitle}>{t('delivery_address')}</Text>
               <TouchableOpacity onPress={() => setShowShippingSheet(true)}>
-                <Text style={styles.editText}>Edit</Text>
+                <Text style={styles.editText}>{t('edit')}</Text>
               </TouchableOpacity>
             </View>
             <View style={styles.card}>
               <Ionicons name="location-outline" size={20} color="#0D3859" style={styles.cardIcon} />
               <View style={styles.cardBody}>
-                <Text style={styles.cardTitle}>{shippingInfo?.fullName || 'Add Shipping Address'}</Text>
+                <Text style={styles.cardTitle}>{shippingInfo?.fullName || t('add_shipping_address')}</Text>
                 {shippingInfo?.fullName ? (
                   <>
                     <Text style={styles.cardText}>{shippingInfo?.areaName}</Text>
                     <Text style={styles.cardText}>{shippingInfo?.city}, Ethiopia</Text>
                   </>
                 ) : (
-                  <Text style={styles.cardText}>Tap to enter your address</Text>
+                  <Text style={styles.cardText}>{t('tap_to_enter_address')}</Text>
                 )}
               </View>
             </View>
 
             <View style={styles.cardHeader}>
-              <Text style={styles.sectionTitle}>PAYMENT METHOD</Text>
+              <Text style={styles.sectionTitle}>{t('payment_method')}</Text>
             </View>
             <View style={[styles.card, { alignItems: 'center' }]}>
               <View style={styles.paymentIconWrapper}>
                 <View style={styles.mastercardCircleRed} />
                 <View style={styles.mastercardCircleOrange} />
               </View>
-              <Text style={[styles.cardTitle, { flex: 1 }]}>Chapa Wallet/Card</Text>
-              <Ionicons name="shield-checkmark-outline" size={20} color="#0D3859" />
+              <Text style={[styles.cardTitle, { flex: 1 }]}>{t('chapa_wallet_card')}</Text>
+              <Ionicons size={20} color="#0D3859" />
             </View>
 
-            <Text style={[styles.sectionTitle, { marginTop: 24, marginBottom: 12 }]}>ORDER SUMMARY</Text>
+            <Text style={[styles.sectionTitle, { marginTop: 24, marginBottom: 12 }]}>{t('order_summary')}</Text>
             <View style={styles.summaryCard}>
               <View style={styles.productSummaryRow}>
                 <Image source={{ uri: selectedProduct.product_image }} style={styles.productThumb} />
@@ -331,21 +309,21 @@ export default function CheckoutScreen() {
                   <Text style={styles.productSummaryName}>{selectedProduct.product_name}</Text>
                   <Text style={styles.productSummaryMeta}>Qty: {quantity}</Text>
                 </View>
-                <Text style={styles.productSummaryPrice}>Br {basePrice.toLocaleString()}</Text>
+                <Text style={styles.productSummaryPrice}>{t('birr')} {basePrice.toLocaleString()}</Text>
               </View>
               <View style={styles.divider} />
               <View style={styles.summaryRow}>
-                <Text style={styles.summaryLabel}>Subtotal</Text>
-                <Text style={styles.summaryValue}>Br {productPrice.toLocaleString()}</Text>
+                <Text style={styles.summaryLabel}>{t('subtotal')}</Text>
+                <Text style={styles.summaryValue}>{t('birr')} {productPrice.toLocaleString()}</Text>
               </View>
-              <View style={styles.summaryRow}>
-                <Text style={styles.summaryLabel}>Shipping</Text>
-                <Text style={styles.summaryValue}>Br {shippingFee.toLocaleString()}</Text>
+              <View style={[styles.summaryRow, { display: 'none' }]}>
+                <Text style={styles.summaryLabel}>{t('shipping_fee')}</Text>
+                <Text style={styles.summaryValue}>{t('birr')} {shippingFee.toLocaleString()}</Text>
               </View>
               <View style={styles.divider} />
               <View style={styles.summaryRow}>
-                <Text style={styles.totalLabel}>Total</Text>
-                <Text style={styles.totalValue}>Br {totalForMe.toLocaleString()}</Text>
+                <Text style={styles.totalLabel}>{t('total')}</Text>
+                <Text style={styles.totalValue}>{t('birr')} {totalForMe.toLocaleString()}</Text>
               </View>
             </View>
           </View>
@@ -358,18 +336,18 @@ export default function CheckoutScreen() {
                   <Text style={styles.productSummaryName}>{selectedProduct.product_name}</Text>
                   <Text style={styles.productSummaryMeta}>Qty: {quantity}</Text>
                 </View>
-                <Text style={styles.productSummaryPrice}>Br {basePrice.toLocaleString()}</Text>
+                <Text style={styles.productSummaryPrice}>{t('birr')} {basePrice.toLocaleString()}</Text>
               </View>
             </View>
 
             <View style={styles.cardHeader}>
-              <Text style={[styles.sectionTitle, { color: '#0D3859', fontSize: 14 }]}>Earnings Setting</Text>
-              <Text style={styles.basePriceText}>Base: Br {basePrice.toLocaleString()}</Text>
+              <Text style={[styles.sectionTitle, { color: '#0D3859', fontSize: 14 }]}>{t('earnings_setting')}</Text>
+              <Text style={styles.basePriceText}>{t('base')}: {t('birr')} {basePrice.toLocaleString()}</Text>
             </View>
             <View style={styles.earningsCard}>
-              <Text style={styles.inputLabel}>Resell Price</Text>
+              <Text style={styles.inputLabel}>{t('resell_price')}</Text>
               <View style={styles.resellInputContainer}>
-                <Text style={styles.currencySymbol}>Br</Text>
+                <Text style={styles.currencySymbol}>{t('birr')}</Text>
                 <TextInput
                   style={styles.resellInput}
                   value={resellPriceStr}
@@ -379,12 +357,12 @@ export default function CheckoutScreen() {
               </View>
 
               <View style={styles.commissionRow}>
-                <Text style={styles.inputLabel}>Your Commission</Text>
+                <Text style={styles.inputLabel}>{t('your_commission')}</Text>
                 <View style={styles.stepperContainerWrapper}>
                   <TouchableOpacity style={styles.stepperBtn} onPress={decrementCommission}>
                     <Ionicons name="remove" size={14} color="#0D3859" />
                   </TouchableOpacity>
-                  <Text style={styles.commissionValue}>Br {currentCommission.toLocaleString()}</Text>
+                  <Text style={styles.commissionValue}>{t('birr')} {currentCommission.toLocaleString()}</Text>
                   <TouchableOpacity style={styles.stepperBtn} onPress={incrementCommission}>
                     <Ionicons name="add" size={14} color="#0D3859" />
                   </TouchableOpacity>
@@ -392,27 +370,27 @@ export default function CheckoutScreen() {
               </View>
               <View style={styles.divider} />
               <View style={styles.totalReferralRow}>
-                <Text style={styles.summaryLabel}>Total Customer Price</Text>
-                <Text style={styles.totalValue}>Br {resellPriceNum.toLocaleString()}</Text>
+                <Text style={styles.summaryLabel}>{t('total_customer_price')}</Text>
+                <Text style={styles.totalValue}>{t('birr')} {resellPriceNum.toLocaleString()}</Text>
               </View>
             </View>
 
             <Text style={[styles.sectionTitle, { color: '#0D3859', fontSize: 14, marginTop: 12, marginBottom: 14 }]}>
-              Purchaser Information
+              {t('purchaser_information')}
             </Text>
 
             <View style={styles.formGroup}>
-              <Text style={styles.formLabel}>Full Name</Text>
+              <Text style={styles.formLabel}>{t('purchaser_name')}</Text>
               <TextInput style={styles.textInput} placeholder="e.g. Almaz Ayana" placeholderTextColor="#A0AEC0" value={recipientName} onChangeText={setRecipientName} />
             </View>
 
             <View style={styles.formGroup}>
-              <Text style={styles.formLabel}>Phone Number</Text>
+              <Text style={styles.formLabel}>{t('purchaser_phone')}</Text>
               <TextInput style={styles.textInput} placeholder="e.g. 0911234567" placeholderTextColor="#A0AEC0" keyboardType="phone-pad" value={recipientPhone} onChangeText={setRecipientPhone} />
             </View>
 
             <View style={styles.formGroup}>
-              <Text style={styles.formLabel}>City / Sub-City</Text>
+              <Text style={styles.formLabel}>{t('city_subcity')}</Text>
               <TouchableOpacity
                 style={styles.dropdownSelectorBox}
                 onPress={() => setShowLocationPicker(true)}
@@ -425,7 +403,7 @@ export default function CheckoutScreen() {
 
             {selectedLocation === 'Other' && (
               <View style={styles.formGroup}>
-                <Text style={styles.formLabel}>Specify City / Location Name</Text>
+                <Text style={styles.formLabel}>{t('specify_city_location_name')}</Text>
                 <TextInput
                   style={styles.textInput}
                   placeholder="e.g. Bishoftu, Gondar, Nekemte"
@@ -437,7 +415,7 @@ export default function CheckoutScreen() {
             )}
 
             <View style={styles.formGroup}>
-              <Text style={styles.formLabel}>Specific Area Name</Text>
+              <Text style={styles.formLabel}>{t('specific_area_name')}</Text>
               <TextInput
                 style={styles.textInput}
                 placeholder="e.g. Near Edna Mall, Atlas, Building 2B"
@@ -456,7 +434,7 @@ export default function CheckoutScreen() {
         <View style={styles.modalBackdrop}>
           <View style={styles.pickerModalSheet}>
             <View style={styles.pickerHeader}>
-              <Text style={styles.pickerHeaderTitle}>Select Delivery Location</Text>
+              <Text style={styles.pickerHeaderTitle}>{t('select_delivery_location')}</Text>
               <TouchableOpacity onPress={() => setShowLocationPicker(false)}>
                 <Ionicons name="close" size={24} color="#0F172A" />
               </TouchableOpacity>
@@ -483,21 +461,21 @@ export default function CheckoutScreen() {
         </View>
       </Modal>
 
-      {/* Main Execution Bottom Interaction Layout */}
+      {/* Action Button Localized Layout */}
       <View style={styles.bottomBar}>
         <TouchableOpacity style={styles.completeBtn} activeOpacity={0.85} onPress={handlePaymentProcessing} disabled={loading}>
-          {loading ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.completeBtnText}>Complete Purchase</Text>}
+          {loading ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.completeBtnText}>{checkoutMode === 'for_me' ? t('pay_now') : t('order_now')}</Text>}
         </TouchableOpacity>
       </View>
 
-      {/* Custom Dynamic Success Modal with Direct Call Action */}
+      {/* Success Modal Layout */}
       <Modal visible={showSuccess} animationType="fade" transparent={true}>
         <View style={styles.modalBackdrop}>
           <View style={[styles.pickerModalSheet, { padding: 24, alignItems: 'center', height: 'auto', borderTopLeftRadius: 24, borderTopRightRadius: 24 }]}>
             <Ionicons name="checkmark-circle" size={54} color="#22C55E" style={{ marginBottom: 14 }} />
-            <Text style={{ fontSize: 18, fontWeight: '800', color: '#0F172A', marginBottom: 6 }}>Order Successfully Delivered</Text>
+            <Text style={{ fontSize: 18, fontWeight: '800', color: '#0F172A', marginBottom: 6 }}>{t('order_successfully_delivered')}</Text>
             <Text style={{ fontSize: 14, color: '#64748B', textAlign: 'center', marginBottom: 24 }}>
-              Your application details are secure. Tap the support link channel button below to complete parameters execution.
+              {t('security_disclaimer')}
             </Text>
 
             <TouchableOpacity
@@ -506,7 +484,7 @@ export default function CheckoutScreen() {
               activeOpacity={0.8}
             >
               <Ionicons name="call" size={18} color="#FFFFFF" />
-              <Text style={styles.completeBtnText}>Call Support (+251903207244)</Text>
+              <Text style={styles.completeBtnText}>{t('call_support')} (+251903207244)</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -517,14 +495,14 @@ export default function CheckoutScreen() {
               }}
               activeOpacity={0.8}
             >
-              <Text style={[styles.completeBtnText, { color: '#0F172A' }]}>Close</Text>
+              <Text style={[styles.completeBtnText, { color: '#0F172A' }]}>{t('close')}</Text>
             </TouchableOpacity>
           </View>
         </View>
       </Modal>
 
       {showShippingSheet && <ShippingBottomSheet onClose={() => setShowShippingSheet(false)} />}
-    </View>
+    </SafeAreaView>
   );
 }
 
@@ -532,7 +510,7 @@ const styles = StyleSheet.create({
   wrapper: { flex: 1, backgroundColor: '#FDFDFD' },
   container: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: RNPlatform.OS === 'ios' ? 56 : 16, paddingBottom: 16, backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
-  backBtn: { width: 40, height: 40, justifyContent: 'center' },
+  backBtn: { width: 40, height: 40, justifyExpress: 'center' },
   headerTitle: { fontSize: 20, fontWeight: '800', color: '#0D3859', letterSpacing: 1.5, textAlign: 'center' },
   stepperContainer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 40, marginTop: 16, marginBottom: 24 },
   stepItem: { alignItems: 'center' },

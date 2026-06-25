@@ -1,7 +1,4 @@
 {
-  "cli": {
-    "versionSource": "local"
-  },
   "build": {
     "development": {
       "developmentClient": true,

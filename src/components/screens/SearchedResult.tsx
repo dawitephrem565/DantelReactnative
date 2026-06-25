@@ -1,14 +1,18 @@
 import {
-    ArrowLeftIcon,
     HeartIcon,
     PlusIcon
 } from '@/components/ui/icons';
-import { Product, useNavigation } from '@/context/NavigationContext';
-import { useTheme } from '@/hooks/use-theme';
 import { Typography } from '@/constants/theme';
+import { Product, useNavigation } from '@/context/NavigationContext';
+import { useLanguage } from '@/context/LanguageContext';
+import { useTheme } from '@/hooks/use-theme';
+import {
+    Ionicons
+} from '@expo/vector-icons';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
     ActivityIndicator,
+    Animated,
     Dimensions,
     FlatList,
     Image,
@@ -23,9 +27,46 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 const PAGE_LIMIT = 10;
 
+// Native pure CSS/Animated Shimmer Skeleton Element
+function ShimmerCard() {
+    const shimmerAnim = useRef(new Animated.Value(0.3)).current;
+
+    useEffect(() => {
+        Animated.loop(
+            Animated.sequence([
+                Animated.timing(shimmerAnim, {
+                    toValue: 1,
+                    duration: 800,
+                    useNativeDriver: true,
+                }),
+                Animated.timing(shimmerAnim, {
+                    toValue: 0.3,
+                    duration: 800,
+                    useNativeDriver: true,
+                }),
+            ])
+        ).start();
+    }, [shimmerAnim]);
+
+    return (
+        <View style={styles.skeletonCard}>
+            <Animated.View style={[styles.skeletonImage, { opacity: shimmerAnim }]} />
+            <View style={styles.skeletonInfo}>
+                <Animated.View style={[styles.skeletonLineShort, { opacity: shimmerAnim }]} />
+                <Animated.View style={[styles.skeletonLineLong, { opacity: shimmerAnim }]} />
+                <View style={styles.skeletonPriceRow}>
+                    <Animated.View style={[styles.skeletonLineMedium, { opacity: shimmerAnim }]} />
+                    <Animated.View style={[styles.skeletonCircle, { opacity: shimmerAnim }]} />
+                </View>
+            </View>
+        </View>
+    );
+}
+
 export default function SearchedResult() {
     const { searchKeyword, navigateTo, goBack } = useNavigation();
     const theme = useTheme();
+    const { t } = useLanguage();
 
     const [products, setProducts] = useState<Product[]>([]);
     const [page, setPage] = useState(1);
@@ -39,60 +80,59 @@ export default function SearchedResult() {
     const fetchSearchResults = useCallback(async (pageNum: number, replace = false) => {
         if (isFetching.current) return;
         isFetching.current = true;
-        if (!replace) setLoading(true);
+
+        if (replace) {
+            setLoading(true);
+            setProducts([]); // Clear instantly to allow shimmer layouts to lock down the viewport
+        }
 
         try {
-    const encodedQuery = encodeURIComponent(searchKeyword || '');
-    const baseApiUrl = `https://dantel3.vercel.app/api/search?q=${encodedQuery}&page=${pageNum}&limit=${PAGE_LIMIT}`;
+            const encodedQuery = encodeURIComponent(searchKeyword || '');
+            const baseApiUrl = `https://dantel3.vercel.app/api/search?q=${encodedQuery}&page=${pageNum}&limit=${PAGE_LIMIT}`;
 
-    // Use allorigins proxy which doesn't require clicking an activation button
-    const url = Platform.OS === 'web'
-        ? `https://corsproxy.io/?url=${encodeURIComponent(baseApiUrl)}`
-        : baseApiUrl;
+            const url = Platform.OS === 'web'
+                ? `https://corsproxy.io/?url=${encodeURIComponent(baseApiUrl)}`
+                : baseApiUrl;
 
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 8000);
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 8000);
 
-    const res = await fetch(url, { signal: controller.signal });
-    clearTimeout(timeoutId);
+            const res = await fetch(url, { signal: controller.signal });
+            clearTimeout(timeoutId);
 
-    let fetched: Product[] = [];
-    try {
-        const wrapperData = await res.json();
-        if (Platform.OS === 'web') {
-            // For corsproxy.io, it returns the raw json object directly.
-            // Some proxies wrap it in `contents` (like allorigins), so we handle both.
-            if (wrapperData && typeof wrapperData.contents === 'string' && wrapperData.contents !== "undefined") {
-                const jsonData = JSON.parse(wrapperData.contents);
-                fetched = jsonData.selection_search_product || jsonData.data || jsonData.products || jsonData || [];
-            } else {
-                fetched = wrapperData.selection_search_product || wrapperData.data || wrapperData.products || wrapperData || [];
+            let fetched: Product[] = [];
+            try {
+                const wrapperData = await res.json();
+                if (Platform.OS === 'web') {
+                    if (wrapperData && typeof wrapperData.contents === 'string' && wrapperData.contents !== "undefined") {
+                        const jsonData = JSON.parse(wrapperData.contents);
+                        fetched = jsonData.selection_search_product || jsonData.data || jsonData.products || jsonData || [];
+                    } else {
+                        fetched = wrapperData.selection_search_product || wrapperData.data || wrapperData.products || wrapperData || [];
+                    }
+                } else {
+                    fetched = wrapperData.selection_search_product || wrapperData.data || wrapperData.products || wrapperData || [];
+                }
+            } catch (e) {
+                console.error("Failed to parse JSON", e);
             }
-        } else {
-            // Native direct payload
-            fetched = wrapperData.selection_search_product || wrapperData.data || wrapperData.products || wrapperData || [];
-        }
-    } catch (e) {
-        console.error("Failed to parse JSON", e);
-    }
 
-    // Ensure fetched is strictly an array before modifying state
-    if (!Array.isArray(fetched)) {
-        fetched = [];
-    }
+            if (!Array.isArray(fetched)) {
+                fetched = [];
+            }
 
-    if (replace) {
-        setProducts(fetched);
-    } else {
-        setProducts((prev) => {
-            const existingIds = new Set(prev.map((p) => p.id));
-            const newItems = fetched.filter((p) => !existingIds.has(p.id));
-            return [...prev, ...newItems];
-        });
-    }
+            if (replace) {
+                setProducts(fetched);
+            } else {
+                setProducts((prev) => {
+                    const existingIds = new Set(prev.map((p) => p.id));
+                    const newItems = fetched.filter((p) => !existingIds.has(p.id));
+                    return [...prev, ...newItems];
+                });
+            }
 
-    setHasMore(fetched.length === PAGE_LIMIT);
-}  catch (e) {
+            setHasMore(fetched.length === PAGE_LIMIT);
+        } catch (e) {
             console.error('Search extraction interface encountered an exception:', e);
         } finally {
             setLoading(false);
@@ -133,7 +173,7 @@ export default function SearchedResult() {
         <TouchableOpacity
             style={[styles.productCard, { backgroundColor: theme.surface, borderColor: theme.surfaceVariant }]}
             activeOpacity={0.85}
-            onPress={() => navigateTo('product', item)} 
+            onPress={() => navigateTo('product', item)}
         >
             <View style={[styles.productImageWrapper, { backgroundColor: theme.surfaceVariant }]}>
                 <Image source={{ uri: item.product_image }} style={styles.productImage} />
@@ -159,11 +199,11 @@ export default function SearchedResult() {
     );
 
     const renderFooter = () => {
-        if (!loading) return <View style={{ height: 40 }} />;
+        if (!loading || products.length === 0) return <View style={{ height: 40 }} />;
         return (
             <View style={styles.footerLoader}>
                 <ActivityIndicator color={theme.primary} size="small" />
-                <Text style={[styles.loadingText, { color: theme.onSurfaceVariant }]}>Searching matching items...</Text>
+                <Text style={[styles.loadingText, { color: theme.onSurfaceVariant }]}>{t('loading_more')}</Text>
             </View>
         );
     };
@@ -172,9 +212,9 @@ export default function SearchedResult() {
         if (loading) return null;
         return (
             <View style={styles.emptyContainer}>
-                <Text style={[styles.emptyTitle, { color: theme.onSurface }]}>No Results Found</Text>
+                <Text style={[styles.emptyTitle, { color: theme.onSurface }]}>{t('no_results')}</Text>
                 <Text style={[styles.emptySubtitle, { color: theme.onSurfaceVariant }]}>
-                    We couldn't find matches for "{searchKeyword || 'your search'}". Try checking your spelling or using different keywords.
+                    {t('try_different')}
                 </Text>
             </View>
         );
@@ -182,39 +222,52 @@ export default function SearchedResult() {
 
     return (
         <SafeAreaView edges={['top', 'bottom']} style={[styles.container, { backgroundColor: theme.background }]}>
+            {/* CLEAN UPGRADED TOOLBAR */}
             <View style={[styles.header, { borderColor: theme.surfaceVariant }]}>
-                <TouchableOpacity 
-                    style={[styles.iconCircle, { backgroundColor: theme.surfaceVariant }]} 
+                <TouchableOpacity
+                    style={[styles.iconCircle, { backgroundColor: theme.surfaceVariant }]}
                     onPress={() => goBack()}
                     activeOpacity={0.7}
                 >
-                    <ArrowLeftIcon color={theme.onSurface} size={20} />
+                    <Ionicons name="arrow-back" size={22} color="#0F172A" />
                 </TouchableOpacity>
                 <View style={styles.titleWrapper}>
-                    <Text style={[styles.headerLabel, { color: theme.onSurfaceVariant }]}>Search Results</Text>
                     <Text style={[styles.querySummaryText, { color: theme.onSurface }]} numberOfLines={1}>
-                        "{searchKeyword || 'All Products'}"
+                        {searchKeyword || 'Search Results'}
                     </Text>
                 </View>
                 <View style={{ width: 40 }} />
             </View>
 
-            <FlatList
-                data={products}
-                keyExtractor={(item) => item.id}
-                renderItem={renderProduct}
-                numColumns={2}
-                ListFooterComponent={renderFooter}
-                ListEmptyComponent={renderEmptyState}
-                onEndReached={handleLoadMore}
-                onEndReachedThreshold={0.25}
-                showsVerticalScrollIndicator={false}
-                columnWrapperStyle={styles.columnWrapper}
-                contentContainerStyle={styles.listContent}
-                refreshControl={
-                    <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={theme.primary} />
-                }
-            />
+            {loading ? (
+                /* SKELETON SHIMMER GRID CONTAINER */
+                <FlatList
+                    data={[1, 2, 3, 4, 5, 6]}
+                    keyExtractor={(item) => String(item)}
+                    renderItem={() => <ShimmerCard />}
+                    numColumns={2}
+                    columnWrapperStyle={styles.columnWrapper}
+                    contentContainerStyle={styles.listContent}
+                    showsVerticalScrollIndicator={false}
+                />
+            ) : (
+                <FlatList
+                    data={products}
+                    keyExtractor={(item) => item.id}
+                    renderItem={renderProduct}
+                    numColumns={2}
+                    ListFooterComponent={renderFooter}
+                    ListEmptyComponent={renderEmptyState}
+                    onEndReached={handleLoadMore}
+                    onEndReachedThreshold={0.25}
+                    showsVerticalScrollIndicator={false}
+                    columnWrapperStyle={styles.columnWrapper}
+                    contentContainerStyle={styles.listContent}
+                    refreshControl={
+                        <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={theme.primary} />
+                    }
+                />
+            )}
         </SafeAreaView>
     );
 }
@@ -243,8 +296,7 @@ const styles = StyleSheet.create({
         alignItems: 'center',
     },
     titleWrapper: { flex: 1, alignItems: 'center', paddingHorizontal: 12 },
-    headerLabel: { ...Typography.label, textTransform: 'uppercase' },
-    querySummaryText: { ...Typography.title, marginTop: 1 },
+    querySummaryText: { ...Typography.title, fontSize: 18, fontWeight: '700' },
     listContent: { paddingVertical: 16, paddingBottom: 40 },
     columnWrapper: {
         paddingHorizontal: HORIZONTAL_PADDING,
@@ -286,4 +338,53 @@ const styles = StyleSheet.create({
     emptyContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 40, marginTop: 80 },
     emptyTitle: { ...Typography.title },
     emptySubtitle: { ...Typography.body, textAlign: 'center', lineHeight: 18 },
+
+    // Shimmer UI Elements
+    skeletonCard: {
+        width: cardWidth,
+        borderRadius: 16,
+        overflow: 'hidden',
+        borderWidth: 1,
+        borderColor: '#e2e8f0',
+        backgroundColor: '#ffffff',
+    },
+    skeletonImage: {
+        width: '100%',
+        aspectRatio: 0.95,
+        backgroundColor: '#edf2f7',
+    },
+    skeletonInfo: {
+        padding: 10,
+        gap: 6,
+    },
+    skeletonLineShort: {
+        width: '40%',
+        height: 10,
+        borderRadius: 4,
+        backgroundColor: '#edf2f7',
+    },
+    skeletonLineLong: {
+        width: '85%',
+        height: 14,
+        borderRadius: 4,
+        backgroundColor: '#edf2f7',
+    },
+    skeletonPriceRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginTop: 4,
+    },
+    skeletonLineMedium: {
+        width: '50%',
+        height: 14,
+        borderRadius: 4,
+        backgroundColor: '#edf2f7',
+    },
+    skeletonCircle: {
+        width: 24,
+        height: 24,
+        borderRadius: 12,
+        backgroundColor: '#edf2f7',
+    },
 });

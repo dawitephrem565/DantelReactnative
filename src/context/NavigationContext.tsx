@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import React, { createContext, useContext, useState } from 'react';
 
 // 1. Define your screen identifier union type
-export type ScreenType = 'home' | 'product' | 'search_results' | 'checkout';
+export type ScreenType = 'home' | 'product' | 'search_results' | 'checkout' | 'challenge_search';
 
 // 2. Define the product data shape structure
 export interface Product {
@@ -56,6 +56,14 @@ export function NavigationProvider({ children }: { children: React.ReactNode }) 
       setScreenHistory((prev) => [...prev, screen]);
       setCurrentScreen(screen);
       router.push('/search/results');
+      return;
+    }
+
+    if (screen === 'challenge_search' && payload?.keyword) {
+      setSearchKeyword(payload.keyword);
+      setScreenHistory((prev) => [...prev, screen]);
+      setCurrentScreen(screen);
+      router.push('/challenge-search/results');
       return;
     }
 

@@ -14,7 +14,9 @@ import {
   View,
 } from 'react-native';
 
-// Import the exact modules utilized by your application stack
+// 1. Matched perfectly to your CheckoutScreen context architecture
+import { useLanguage } from '@/context/LanguageContext';
+
 import AsyncStorage from '@react-native-async-storage/async-storage';
 let auth: any = null;
 let firestore: any = null;
@@ -26,6 +28,9 @@ if (Platform.OS !== 'web') {
 const PHONE_CACHE_KEY = '@user_phone_number';
 
 export default function SettingsScreen() {
+  // 2. Consume the absolute global translation hook 
+  const { t } = useLanguage();
+
   // Extract context values dynamically to watch internal hook mutations
   const themeContext = useTheme() as any;
 
@@ -106,7 +111,6 @@ export default function SettingsScreen() {
       return;
     }
 
-    // Force strict clean format matching your home setup
     const completeEthiopianFormat = `+251${cleanBody.replace(/^0/, '')}`;
 
     try {
@@ -117,7 +121,6 @@ export default function SettingsScreen() {
         throw new Error('Authentication session is missing. Please sign in again.');
       }
 
-      // Execute exact merge payload structure inside your Firestore user object doc reference
       await firestore()
         .collection('users')
         .doc(currentUser.uid)
@@ -126,10 +129,8 @@ export default function SettingsScreen() {
           updatedAt: firestore.FieldValue.serverTimestamp()
         }, { merge: true });
 
-      // Synchronize with local device AsyncStorage mirror
       await AsyncStorage.setItem(PHONE_CACHE_KEY, completeEthiopianFormat);
 
-      // Update UI local state representation
       setUserPhone(completeEthiopianFormat);
       setIsBottomSheetVisible(false);
     } catch (err: any) {
@@ -155,11 +156,11 @@ export default function SettingsScreen() {
             </TouchableOpacity>
           </View>
           <Text style={[styles.profileName, { color: theme.onSurface }]}>DE</Text>
-          <Text style={[styles.profileEmail, { color: theme.onSurfaceVariant }]}>No email</Text>
+          <Text style={[styles.profileEmail, { color: theme.onSurfaceVariant }]}>{t('no_email_linked')}</Text>
         </View>
 
         {/* Account Settings List */}
-        <Text style={[styles.sectionHeader, { color: theme.primary }]}>Account Settings</Text>
+        <Text style={[styles.sectionHeader, { color: theme.primary }]}>{t('account')}</Text>
 
         <View style={[styles.settingsGroup, { backgroundColor: theme.surfaceContainerLowest, borderColor: theme.outlineVariant }]}>
 
@@ -173,7 +174,7 @@ export default function SettingsScreen() {
               <View style={[styles.iconBox, { backgroundColor: theme.surfaceContainer }]}>
                 <MaterialCommunityIcons name="phone-outline" color={theme.onSurfaceVariant} size={18} />
               </View>
-              <Text style={[styles.rowLabel, { color: theme.onSurface }]}>Phone Number</Text>
+              <Text style={[styles.rowLabel, { color: theme.onSurface }]}>{t('purchaser_phone')}</Text>
             </View>
             <View style={styles.rowRight}>
               <Text style={[styles.rowValue, { color: theme.onSurfaceVariant }]}>{userPhone}</Text>
@@ -186,11 +187,12 @@ export default function SettingsScreen() {
               <View style={[styles.iconBox, { backgroundColor: theme.surfaceContainer }]}>
                 <MaterialCommunityIcons name="earth" color={theme.onSurfaceVariant} size={18} />
               </View>
-              <Text style={[styles.rowLabel, { color: theme.onSurface }]}>Language</Text>
+              <Text style={[styles.rowLabel, { color: theme.onSurface }]}>{t('language')}</Text>
             </View>
             <View style={styles.rowRight}>
               <View style={[styles.dropdownBadge, { backgroundColor: theme.surfaceContainer }]}>
-                <Text style={[styles.dropdownValue, { color: theme.onSurface }]}>English</Text>
+                {/* Dynamically falls back directly to whatever the internal context evaluation renders */}
+                <Text style={[styles.dropdownValue, { color: theme.onSurface }]}>{t('info')}</Text>
                 <MaterialCommunityIcons name="menu-down" color={theme.onSurfaceVariant} size={16} />
               </View>
             </View>
@@ -201,19 +203,18 @@ export default function SettingsScreen() {
               <View style={[styles.iconBox, { backgroundColor: theme.surfaceContainer }]}>
                 <MaterialCommunityIcons name="cash" color={theme.onSurfaceVariant} size={18} />
               </View>
-              <Text style={[styles.rowLabel, { color: theme.onSurface }]}>Currency</Text>
+              <Text style={[styles.rowLabel, { color: theme.onSurface }]}>{t('currency') || 'Currency'}</Text>
             </View>
             <View style={styles.rowRight}>
-              <Text style={[styles.rowValue, { color: theme.onSurfaceVariant }]}>ETB (Br)</Text>
+              <Text style={[styles.rowValue, { color: theme.onSurfaceVariant }]}>ETB ({t('birr')})</Text>
               <MaterialCommunityIcons name="chevron-right" color={theme.outline} size={18} />
             </View>
           </TouchableOpacity>
 
-
         </View>
 
         {/* Preferences Section */}
-        <Text style={[styles.sectionHeader, { color: theme.primary }]}>Preferences</Text>
+        <Text style={[styles.sectionHeader, { color: theme.primary }]}>{t('settings')}</Text>
 
         <View style={[styles.settingsGroup, { backgroundColor: theme.surfaceContainerLowest, borderColor: theme.outlineVariant }]}>
 
@@ -231,10 +232,9 @@ export default function SettingsScreen() {
                   size={18}
                 />
               </View>
-              <Text style={[styles.rowLabel, { color: theme.onSurface }]}>Dark Mode</Text>
+              <Text style={[styles.rowLabel, { color: theme.onSurface }]}>{t('dark_mode') || 'Dark Mode'}</Text>
             </View>
 
-            {/* Switch container background updates colors and position dynamically */}
             <View style={[
               styles.toggleBackground,
               {
@@ -257,16 +257,15 @@ export default function SettingsScreen() {
               <View style={[styles.iconBox, { backgroundColor: theme.surfaceContainer }]}>
                 <MaterialCommunityIcons name="bell-outline" color={theme.onSurfaceVariant} size={18} />
               </View>
-              <Text style={[styles.rowLabel, { color: theme.onSurface }]}>Push Notifications</Text>
+              <Text style={[styles.rowLabel, { color: theme.onSurface }]}>{t('notifications')}</Text>
             </View>
-            {/* Kept static matching original architecture view alignments */}
             <View style={[styles.toggleBackground, { backgroundColor: theme.primary, alignItems: 'flex-end' }]}>
               <View style={[styles.toggleCircle, { backgroundColor: theme.onPrimary }]} />
             </View>
           </TouchableOpacity>
 
           <TouchableOpacity style={[styles.signOutRow, { borderColor: theme.surfaceVariant }]} activeOpacity={0.7}>
-            <Text style={[styles.signOutLabel, { color: theme.error }]}>Sign Out</Text>
+            <Text style={[styles.signOutLabel, { color: theme.error }]}>{t('sign_out')}</Text>
           </TouchableOpacity>
         </View>
 
@@ -291,9 +290,9 @@ export default function SettingsScreen() {
           >
             <View style={[styles.sheetLayoutHandleNotch, { backgroundColor: theme.outlineVariant || '#e2e8f0' }]} />
 
-            <Text style={[styles.sheetHeaderHeadlineTitle, { color: theme.onSurface || '#1a202c' }]}>Phone Number</Text>
+            <Text style={[styles.sheetHeaderHeadlineTitle, { color: theme.onSurface || '#1a202c' }]}>{t('purchaser_phone')}</Text>
             <Text style={[styles.sheetSubheadingDescriptorText, { color: theme.onSurfaceVariant || '#718096' }]}>
-              Please enter your Ethiopian phone number to continue
+              {t('tap_to_enter_address')}
             </Text>
 
             <View style={[styles.compositePhoneInputContainerRow, { borderColor: theme.outlineVariant || '#e2e8f0', backgroundColor: theme.surface }]}>
@@ -317,7 +316,7 @@ export default function SettingsScreen() {
             <View style={styles.smsVerificationInfoRowLayout}>
               <MaterialCommunityIcons name="information-outline" color={theme.onSurfaceVariant || "#4a5568"} size={15} style={{ marginTop: 1 }} />
               <Text style={[styles.smsInfoLabelDescriptorBodyText, { color: theme.onSurfaceVariant || '#718096' }]}>
-                We'll send a verification code via SMS.
+                {t('security_disclaimer')}
               </Text>
             </View>
 
@@ -330,7 +329,7 @@ export default function SettingsScreen() {
               {isUpdating ? (
                 <ActivityIndicator size="small" color={theme.onPrimary || "#ffffff"} />
               ) : (
-                <Text style={[styles.submitButtonLabelStringText, { color: theme.onPrimary || '#ffffff' }]}>Update</Text>
+                <Text style={[styles.submitButtonLabelStringText, { color: theme.onPrimary || '#ffffff' }]}>{t('done') || t('save')}</Text>
               )}
             </TouchableOpacity>
           </TouchableOpacity>

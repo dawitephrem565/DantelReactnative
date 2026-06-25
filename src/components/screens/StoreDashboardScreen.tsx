@@ -25,12 +25,24 @@ const COLUMN_WIDTH = (width - 44) / 2;
 
 const CATEGORY_LIST = [
     'Electronics',
-    'Clothing & Shoes',
+    'Fashion',
     'Home & Kitchen',
-    'Beauty & Cosmetics',
+    'Beauty & Personal Care',
     'Luxury Goods',
-    'Books & Stationary'
+    'Books & Stationary',
+    'Sport and outdoors',
+    'Health and Wellness',
+    'Toys and Games',
+    'Automotive',
+    'Jewelry & Watches',
+    'Baby & Kids',
+    'Sports & Outdoors ',
+    'Jewelry & Watches'
+
+
 ];
+
+
 
 interface DashboardProps {
     storeId: string;
