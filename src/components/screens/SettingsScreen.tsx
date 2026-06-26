@@ -174,7 +174,7 @@ export default function SettingsScreen() {
               <View style={[styles.iconBox, { backgroundColor: theme.surfaceContainer }]}>
                 <MaterialCommunityIcons name="phone-outline" color={theme.onSurfaceVariant} size={18} />
               </View>
-              <Text style={[styles.rowLabel, { color: theme.onSurface }]}>{t('purchaser_phone')}</Text>
+              <Text style={[styles.rowLabel, { color: theme.onSurface }]}>{t('YourPhone')}</Text>
             </View>
             <View style={styles.rowRight}>
               <Text style={[styles.rowValue, { color: theme.onSurfaceVariant }]}>{userPhone}</Text>

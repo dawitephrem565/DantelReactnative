@@ -70,6 +70,7 @@ export default {
   place_order: 'ትዕዛዝ ያስቀምጡ',
   purchaser_name: 'የገዢ ስም',
   purchaser_phone: 'የገዢ ስልክ',
+  YourPhone: 'የስልክ ቁጥር',
   city: 'ከተማ',
   confirm_info: 'መረጃውን አረጋግጡ',
   info: 'መረጃ', review: 'ክለሳ', done: 'ተጠናቋል', for_me: 'ለእኔ', resell: 'ለመሸጥ', edit: 'አስተካክል', add_shipping_address: 'የመላኪያ አድራሻ ያክሉ', tap_to_enter_address: 'አድራሻዎን ለማስገባት ይጫኑ', chapa_wallet_card: 'ቻፓ የክፍያ ዘዴ', earnings_setting: 'የትርፍ ቅንብር', base: 'ዋና ዋጋ', resell_price: 'ለመሸጥ', total_customer_price: 'ለደንበኛ አጠቃላይ ዋጋ', purchaser_information: 'የገዢ መረጃ', city_subcity: 'ከተማ / ክፍለ ከተማ', specify_city_location_name: 'ከተማ / የቦታ ስም ይግለጹ', specific_area_name: 'የተለየ የአካባቢ ስም', select_delivery_location: 'የመላኪያ ቦታ ይምረጡ', order_successfully_delivered: 'ትዕዛዝ በተሳካ ሁኔታ ደርሷል', security_disclaimer: 'የማመልከቻዎ ዝርዝሮች ደህንነታቸው የተጠበቀ ነው። የትዕዛዝ ሂደቱን ለመጨረስ ከታች ያለውን የድጋፍ መስመር ይጫኑ።', call_support: 'ድጋፍ ይደውሉ',

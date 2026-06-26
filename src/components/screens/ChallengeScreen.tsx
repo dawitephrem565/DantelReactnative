@@ -414,7 +414,7 @@ export default function ChallengeScreen() {
           </TouchableOpacity>
           <Text style={styles.detailsHeaderTitle}>Product Details</Text>
           <TouchableOpacity hitSlop={12}>
-            <Ionicons name="basket-outline" size={24} color="#002f4c" />
+            <Ionicons name="share-outline" size={24} color="#002f4c" />
           </TouchableOpacity>
         </View>
 

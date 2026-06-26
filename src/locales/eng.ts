@@ -37,7 +37,7 @@ export default {
   no_account: "Don't have an account? ",
   create_account: 'Create account',
   secured_by: 'Powered by Dantel',
-
+  YourPhone: "Phone Number",
   // HomeScreen
   search_products: 'Search products...',
   new_arrival: 'New Arrival',

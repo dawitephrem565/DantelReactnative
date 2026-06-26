@@ -42,6 +42,7 @@ export default {
   search_products: 'Meeshaalee barbaadi...',
   new_arrival: 'Haaraa Dhufan',
   featured: 'Addaan Bahan',
+  YourPhone: 'Bilbila',
   all_products: 'Meeshaalee Hunda',
   add_to_cart: 'Galmee Itti Ida\'i',
   view_all: 'Hunda Ilaali',

@@ -10,8 +10,9 @@
     "ios": {
       "icon": "./assets/images/ios_app_icon_production/screen.png",
       "bundleIdentifier": "com.filenber.Pulto",
-      "buildNumber": "216",
-      "deploymentTarget": "15.0",
+      "buildNumber": "218",
+      "supportsTablet": true,
+      "deploymentTarget": "16.4",
       "googleServicesFile": "./GoogleService-Info.plist",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
@@ -20,12 +21,17 @@
     "android": {
       "package": "com.filenber.Pulto",
       "googleServicesFile": "./google-services.json",
-      "versionCode": 216,
+      "versionCode": 217,
       "adaptiveIcon": {
         "backgroundColor": "#005c8f",
         "foregroundImage": "./assets/images/android_adaptive_foreground_production/screen.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "com.google.android.gms.permission.AD_ID",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ]
     },
     "web": {
       "output": "static",
@@ -61,7 +67,14 @@
       "@react-native-firebase/messaging",
       "expo-web-browser",
       "expo-sharing",
-      "expo-image"
+      "expo-image",
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Allow Dantel to access your photos to save product images.",
+          "savePhotosPermission": "Allow Dantel to save photos."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
