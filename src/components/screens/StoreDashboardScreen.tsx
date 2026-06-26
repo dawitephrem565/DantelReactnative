@@ -1,12 +1,13 @@
 import { useTheme } from '@/hooks/use-theme';
 import { supabase } from '@/lib/supabaseClient';
-import { Feather, Ionicons, MaterialCommunityIcons, MaterialIcons } from '@expo/vector-icons';
+import { Feather, Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useState } from 'react';
 import {
     ActivityIndicator,
     Alert,
     Dimensions,
+    FlatList,
     Image,
     KeyboardAvoidingView,
     Modal,
@@ -327,7 +328,7 @@ export default function StoreDashboardScreen({ storeId, ownerId }: DashboardProp
                     </View>
                 </View>
 
-                {/* Insights Value Panel Strip */}
+                {/* Insights Value Panel Strip
                 <View style={styles.financialInsightsTrackingStrip}>
                     <View style={styles.insightsTextMetaDetailsGroup}>
                         <Text style={styles.insightsSubTextPeriodLabel}>Sales this month</Text>
@@ -338,7 +339,7 @@ export default function StoreDashboardScreen({ storeId, ownerId }: DashboardProp
                         <Text style={styles.insightsPercentageBadgeStringValue}>12%</Text>
                     </View>
                 </View>
-
+ */}
                 {/* Products Row Title Header */}
                 <View style={styles.recentSectionHeaderActionRow}>
                     <Text style={styles.sectionGroupingLabelString}>STORE INVENTORY</Text>
@@ -596,15 +597,35 @@ export default function StoreDashboardScreen({ storeId, ownerId }: DashboardProp
                 </KeyboardAvoidingView>
             </Modal>
 
-            {/* Category Dropdown Selection Drawer Picker */}
-            <Modal visible={isCategoryPickerVisible} transparent animationType="fade">
-                <TouchableOpacity style={styles.pickerBackdropDimBlurBackground} activeOpacity={1} onPress={() => setIsCategoryPickerVisible(false)}>
-                    <View style={styles.pickerContainerCardElement}>
-                        {CATEGORY_LIST.map((cat) => (
-                            <TouchableOpacity key={cat} style={styles.categoryItemRowSelectionLine} onPress={() => { setProdCategory(cat); setIsCategoryPickerVisible(false); }}>
-                                <Text style={styles.categoryItemLabelRowText}>{cat}</Text>
-                            </TouchableOpacity>
-                        ))}
+            {/* Interactive Category Selector Overlay Portal */}
+            <Modal
+                visible={isCategoryPickerVisible}
+                transparent={true}
+                animationType="fade"
+                onRequestClose={() => setIsCategoryPickerVisible(false)}
+            >
+                <TouchableOpacity
+                    style={styles.pickerBackdropDimBlurBackground}
+                    activeOpacity={1}
+                    onPress={() => setIsCategoryPickerVisible(false)}
+                >
+                    <View style={[styles.pickerContainerCardElement, { maxHeight: '60%', width: '85%' }]}>
+                        <Text style={styles.pickerModalHeaderTitleText}>Select Product Category</Text>
+                        <FlatList
+                            data={CATEGORY_LIST}
+                            keyExtractor={(item) => item}
+                            renderItem={({ item }) => (
+                                <TouchableOpacity
+                                    style={styles.pickerItemRowTouchableHighlight}
+                                    onPress={() => {
+                                        setProdCategory(item);
+                                        setIsCategoryPickerVisible(false);
+                                    }}
+                                >
+                                    <Text style={styles.pickerItemLabelStringText}>{item}</Text>
+                                </TouchableOpacity>
+                            )}
+                        />
                     </View>
                 </TouchableOpacity>
             </Modal>
@@ -686,8 +707,36 @@ const styles = StyleSheet.create({
     primaryPublishSubmissionButtonCallToAction: { height: 48, backgroundColor: '#02507D', borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
     publishSubmissionButtonLabelValueStringText: { fontSize: 16, fontWeight: '700', color: '#FFFFFF' },
 
-    pickerBackdropDimBlurBackground: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'center', padding: 32 },
-    pickerContainerCardElement: { backgroundColor: '#FFFFFF', borderRadius: 8, padding: 16 },
-    categoryItemRowSelectionLine: { paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
-    categoryItemLabelRowText: { fontSize: 14, color: '#1A202C' }
+    pickerBackdropDimBlurBackground: {
+        flex: 1,
+        backgroundColor: 'rgba(0, 0, 0, 0.4)',
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    pickerContainerCardElement: {
+        backgroundColor: '#FFFFFF',
+        borderRadius: 12,
+        paddingVertical: 16,
+        paddingHorizontal: 20,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.25,
+        shadowRadius: 4,
+        elevation: 5,
+    },
+    pickerModalHeaderTitleText: {
+        fontSize: 18,
+        fontWeight: 'bold',
+        marginBottom: 14,
+        color: '#1E293B',
+    },
+    pickerItemRowTouchableHighlight: {
+        paddingVertical: 14,
+        borderBottomWidth: 1,
+        borderBottomColor: '#F1F5F9',
+    },
+    pickerItemLabelStringText: {
+        fontSize: 16,
+        color: '#334155',
+    }
 });

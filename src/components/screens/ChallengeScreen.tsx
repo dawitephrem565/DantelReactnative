@@ -20,6 +20,7 @@ import {
   View
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { ShareBottomSheet } from '../ui/ShareBottomSheet';
 
 const ETHIOPIAN_CITIES = [
   { label: 'Addis Ababa', value: 'addis_ababa', hasSubCities: true },
@@ -139,6 +140,7 @@ export default function ChallengeScreen() {
   const [dropdownType, setDropdownType] = useState<'city' | 'subcity' | null>(null);
   const [infoConfirmed, setInfoConfirmed] = useState(false);
   const [orderLoading, setOrderLoading] = useState(false);
+  const [shareSheetVisible, setShareSheetVisible] = useState(false);
 
   // State 4: Success Pop-up Metadata
   const [showSuccessSheet, setShowSuccessSheet] = useState(false);
@@ -413,7 +415,7 @@ export default function ChallengeScreen() {
             <Ionicons name="arrow-back" size={24} color="#002f4c" />
           </TouchableOpacity>
           <Text style={styles.detailsHeaderTitle}>Product Details</Text>
-          <TouchableOpacity hitSlop={12}>
+          <TouchableOpacity hitSlop={12} onPress={() => setShareSheetVisible(true)}>
             <Ionicons name="share-outline" size={24} color="#002f4c" />
           </TouchableOpacity>
         </View>
@@ -656,6 +658,12 @@ export default function ChallengeScreen() {
             </SafeAreaView>
           </View>
         </Modal>
+
+        <ShareBottomSheet 
+          visible={shareSheetVisible} 
+          onClose={() => setShareSheetVisible(false)} 
+          product={selectedProduct} 
+        />
       </SafeAreaView>
     );
   }

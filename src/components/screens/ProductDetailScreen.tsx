@@ -16,6 +16,7 @@ import {
   View
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ShareBottomSheet } from '../ui/ShareBottomSheet';
 
 const { width, height } = Dimensions.get('window');
 
@@ -37,6 +38,7 @@ export default function ProductDetailScreen() {
   const [showToast, setShowToast] = useState(false);
   const [detailedProduct, setDetailedProduct] = useState<any>(null);
   const [loadingDetails, setLoadingDetails] = useState(true);
+  const [shareSheetVisible, setShareSheetVisible] = useState(false);
 
   const scaleAnim = useRef(new Animated.Value(1)).current;
 
@@ -87,19 +89,18 @@ export default function ProductDetailScreen() {
     <View style={[styles.wrapper, { flex: 1, backgroundColor: '#FDFDFD' }]}>
 
       {/* PREMIUM BRANDED HEADER SEGMENT */}
-      <SafeAreaView edges={['top']} style={styles.brandedNavbarHeader}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.navbarActionTouch}>
-          <Ionicons name="arrow-back" size={22} color="#0F172A" />
-        </TouchableOpacity>
-        <Text style={styles.navbarBrandLogoHeadline} numberOfLines={1}>
-          {selectedProduct.product_name || 'DANTEL'}
-        </Text>
-        <TouchableOpacity style={styles.navbarActionTouch} onPress={() => setIsLiked(!isLiked)}>
-          <View style={styles.badgeIconWrapper}>
-            <Feather name="shopping-bag" size={20} color="#0F172A" />
-            <View style={styles.microNotificationDotCircle} />
-          </View>
-        </TouchableOpacity>
+      <SafeAreaView edges={['top']} style={{ backgroundColor: '#FFFFFF' }}>
+        <View style={styles.brandedNavbarHeader}>
+          <TouchableOpacity onPress={() => router.back()} style={styles.navbarActionTouch}>
+            <Ionicons name="arrow-back" size={22} color="#0F172A" />
+          </TouchableOpacity>
+          <Text style={styles.navbarBrandLogoHeadline} numberOfLines={1}>
+            {selectedProduct.product_name || 'DANTEL'}
+          </Text>
+          <TouchableOpacity style={styles.navbarActionTouch} onPress={() => setShareSheetVisible(true)}>
+            <Ionicons name="share-outline" size={24} color="#0F172A" />
+          </TouchableOpacity>
+        </View>
       </SafeAreaView>
 
       <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
@@ -150,20 +151,8 @@ export default function ProductDetailScreen() {
         <View style={{ height: 160 }} />
       </ScrollView>
 
-      {/* Primary Fixed Horizontal Purchase Dashboard Control Tool-Belt */}
-      {/* FIX: Injected contextual safe device-level system paddings directly below */}
-      <View style={[
-        styles.bottomPurchaseDashboard,
-        {
-          position: 'absolute',
-          bottom: 0,
-          left: 0,
-          right: 0,
-          // If device bottom inset is detected (like an iPhone 15/16), append it dynamically. Otherwise, use standard default spacing.
-          paddingBottom: insets.bottom > 0 ? insets.bottom : 16,
-          height: undefined // Disables the rigid fixed height restriction so dynamic scaling stays smooth
-        }
-      ]}>
+      {/* 2. Purchase Dashboard in SafeAreaView */}
+      <SafeAreaView edges={['bottom']} style={styles.bottomPurchaseDashboard}>
         <View style={styles.bottomPriceBlock}>
           <Text style={styles.bottomPriceLabel}>TOTAL AMOUNT</Text>
           <Text style={styles.bottomPrice}>Br {totalPrice.toLocaleString()}</Text>
@@ -184,7 +173,20 @@ export default function ProductDetailScreen() {
         <TouchableOpacity style={styles.primaryBuyBtn} onPress={() => navigateTo('checkout', { quantity, total_price: totalPrice })}>
           <Text style={styles.primaryBuyBtnText}>{t('order_now')}</Text>
         </TouchableOpacity>
-      </View>
+      </SafeAreaView>
+      <ShareBottomSheet
+        visible={shareSheetVisible}
+        onClose={() => setShareSheetVisible(false)}
+        imageUrl={selectedProduct.product_image}
+        productName={selectedProduct.product_name}
+        productDescription={
+          detailedProduct?.product_descr ||
+          (selectedProduct as any).product_description ||
+          (selectedProduct as any).description ||
+          ''
+        }
+        product={selectedProduct}
+      />
     </View>
 
   );
@@ -200,7 +202,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 16,
-    height: 56,
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
     borderBottomColor: '#F1F5F9'

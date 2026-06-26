@@ -1,7 +1,7 @@
 import { Shapes } from '@/constants/theme';
 import { supabase } from '@/lib/supabaseClient';
 import { Feather, MaterialIcons } from '@expo/vector-icons';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
     ActivityIndicator,
     KeyboardAvoidingView,
@@ -46,6 +46,32 @@ export default function StoreSetupWorkflow({
     const [isSubCityPickerOpen, setIsSubCityPickerOpen] = useState(false);
 
     const [savingStore, setSavingStore] = useState(false);
+
+    useEffect(() => {
+        const checkExistingStoreRecord = async () => {
+            if (!ownerId) return;
+
+            try {
+                const { data, error } = await supabase
+                    .from('stores')
+                    .select('id')
+                    .eq('owner_id', ownerId)
+                    .maybeSingle();
+
+                if (error) throw error;
+
+                if (data?.id) {
+                    onSetupComplete({ storeId: data.id });
+                }
+            } catch (err) {
+                console.error('Error validation store allocations profile mapping sequence:', err);
+            }
+        };
+
+        if (visible) {
+            checkExistingStoreRecord();
+        }
+    }, [visible, ownerId]);
 
     const handleNextStep = () => {
         if (currentStep === 1 && !storeName.trim()) {

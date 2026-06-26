@@ -4,15 +4,18 @@ import {
   SearchIcon
 } from '@/components/ui/icons';
 import { Spacing } from '@/constants/theme';
-import { Product, useNavigation } from '@/context/NavigationContext';
 import { useLanguage } from '@/context/LanguageContext';
+import { Product, useNavigation } from '@/context/NavigationContext';
 import { useTheme } from '@/hooks/use-theme';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   Dimensions,
   FlatList,
   Image,
+  KeyboardAvoidingView,
+  Linking,
   Modal,
   Platform,
   RefreshControl,
@@ -84,6 +87,46 @@ export default function HomeScreen() {
   const [isSavingPhone, setIsSavingPhone] = useState(false);
 
   const isFetching = useRef(false);
+  const shimmerAnim = useRef(new Animated.Value(0.3)).current;
+
+  useEffect(() => {
+    if (loading) {
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(shimmerAnim, { toValue: 1, duration: 800, useNativeDriver: true }),
+          Animated.timing(shimmerAnim, { toValue: 0.3, duration: 800, useNativeDriver: true })
+        ])
+      ).start();
+    }
+  }, [loading]);
+
+  const RenderSkeletonGrid = () => (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 12, justifyContent: 'space-between', paddingTop: 20 }}>
+      {[1, 2, 3, 4].map((key) => (
+        <Animated.View
+          key={key}
+          style={[
+            styles.productCard,
+            { opacity: shimmerAnim, backgroundColor: '#E2E8F0', borderColor: '#E2E8F0', height: 220, width: '48%', marginBottom: 12 }
+          ]}
+        />
+      ))}
+    </View>
+  );
+
+  const handleOpenFlashSaleRedirect = async () => {
+    const targetUrl = 'https://www.dantel.org';
+    try {
+      const isSupported = await Linking.canOpenURL(targetUrl);
+      if (isSupported) {
+        await Linking.openURL(targetUrl);
+      } else {
+        console.warn("Target redirect address mapping unreachable: " + targetUrl);
+      }
+    } catch (error) {
+      console.error("Failed to parse navigation routing intent context:", error);
+    }
+  };
 
   useEffect(() => {
     let isMounted = true;
@@ -357,148 +400,156 @@ export default function HomeScreen() {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme?.background || '#f7fafc' }]} edges={['top']}>
 
-      <FlatList
-        data={Array.isArray(products) ? products : []}
-        keyExtractor={(item) => item?.id ? String(item.id) : Math.random().toString()}
-        renderItem={renderProduct}
-        numColumns={2}
-        ListHeaderComponent={
-          <View pointerEvents="box-none">
-            {isOffline && (
-              <View style={[styles.offlineBanner, { backgroundColor: theme?.surface || '#ffffff', borderColor: theme?.error || '#e53e3e' }]}>
-                <View style={styles.offlineTextWrapper}>
-                  <Text style={[styles.offlineTitle, { color: theme?.error || '#e53e3e' }]}>No internet connection</Text>
-                  <Text style={[styles.offlineSubtitle, { color: theme?.outline || '#718096' }]}>
-                    {selectedCategoryParam === ''
-                      ? 'Showing cached products from storage'
-                      : 'Selected filters require data services'}
+      {loading && products.length === 0 ? (
+        <RenderSkeletonGrid />
+      ) : (
+        <FlatList
+          data={Array.isArray(products) ? products : []}
+          keyExtractor={(item) => item?.id ? String(item.id) : Math.random().toString()}
+          renderItem={renderProduct}
+          numColumns={2}
+          ListHeaderComponent={
+            <View pointerEvents="box-none">
+              {isOffline && (
+                <View style={[styles.offlineBanner, { backgroundColor: theme?.surface || '#ffffff', borderColor: theme?.error || '#e53e3e' }]}>
+                  <View style={styles.offlineTextWrapper}>
+                    <Text style={[styles.offlineTitle, { color: theme?.error || '#e53e3e' }]}>No internet connection</Text>
+                    <Text style={[styles.offlineSubtitle, { color: theme?.outline || '#718096' }]}>
+                      {selectedCategoryParam === ''
+                        ? 'Showing cached products from storage'
+                        : 'Selected filters require data services'}
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    style={[styles.retryButton, { backgroundColor: theme?.error || '#e53e3e' }]}
+                    onPress={() => {
+                      setPage(0);
+                      fetchProducts(0, selectedCategoryParam, true);
+                    }}
+                  >
+                    <Text style={[styles.retryButtonText, { color: theme?.onPrimary || '#ffffff' }]}>Try Again</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+
+              <View style={styles.searchSection} pointerEvents="box-none">
+                <View style={[styles.searchBarContainer, { backgroundColor: theme?.surface || '#ffffff', borderColor: theme?.outlineVariant || '#e2e8f0' }]}>
+                  <TouchableOpacity
+                    activeOpacity={0.7}
+                    style={styles.searchIconButton}
+                    onPress={() => {
+                      if (localSearchText.trim()) {
+                        navigateTo('search_results', { keyword: localSearchText.trim() });
+                      }
+                    }}
+                  >
+                    <SearchIcon color={theme?.outline || '#718096'} size={20} />
+                  </TouchableOpacity>
+
+                  <TextInput
+                    style={[styles.searchInput, { color: theme?.onSurface || '#1a202c' }]}
+                    placeholder={t('search_products')}
+                    placeholderTextColor={theme?.outline || '#718096'}
+                    value={localSearchText}
+                    onChangeText={setLocalSearchText}
+                    returnKeyType="search"
+                    onSubmitEditing={() => {
+                      if (localSearchText.trim()) {
+                        navigateTo('search_results', { keyword: localSearchText.trim() });
+                      }
+                    }}
+                    {...Platform.select({
+                      web: { outlineStyle: 'none' } as any
+                    })}
+                  />
+
+                  <TouchableOpacity
+                    style={styles.filterBtn}
+                    activeOpacity={0.7}
+                    onPress={() => setIsBottomSheetVisible(true)}
+                  >
+                    <FilterIcon color={theme?.onSurface || '#1a202c'} size={20} />
+                  </TouchableOpacity>
+                </View>
+              </View>
+
+              <View>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.categoriesContainer}>
+                  {categories.map((cat) => {
+                    const isCurrentActive = cat.id === activeCatId;
+                    return (
+                      <TouchableOpacity
+                        key={cat.id}
+                        onPress={() => selectCategory(cat.id, cat.value)}
+                        style={[
+                          styles.categoryPill,
+                          { backgroundColor: theme?.surface || '#ffffff', borderColor: theme?.outlineVariant || '#e2e8f0' },
+                          isCurrentActive && { backgroundColor: theme?.primary || '#004c73', borderColor: theme?.primary || '#004c73' }
+                        ]}>
+                        <Text style={[
+                          styles.categoryText,
+                          { color: theme?.onSurfaceVariant || '#4a5568' },
+                          isCurrentActive && { color: theme?.onPrimary || '#ffffff', fontWeight: '600' }
+                        ]}>
+                          {cat.name}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+              </View>
+
+              {/* STATIC, HIGH-END BRAND SOLID BANNER WITH GEOMETRIC ACCENT LINES */}
+              <TouchableOpacity
+                activeOpacity={0.9}
+                onPress={handleOpenFlashSaleRedirect}
+                style={styles.saleBanner}
+              >
+                {/* Abstract decorative layout patterns matching modern corporate apps */}
+                <View style={[styles.patternCircle, styles.circleOne]} />
+                <View style={[styles.patternCircle, styles.circleTwo]} />
+                <View style={styles.patternLineDivider} />
+
+                <View style={styles.saleTextCol}>
+                  <Text style={styles.saleSubtitle}>EXCLUSIVES</Text>
+                  <Text style={styles.saleTitle}>Flash Sale Live</Text>
+                </View>
+
+                <View style={styles.timerBadge}>
+                  <ClockIcon color="#ffffff" size={14} />
+                  <Text style={styles.timerText}>
+                    {formatTime(timeLeft.hours)}:{formatTime(timeLeft.minutes)}:{formatTime(timeLeft.seconds)}
                   </Text>
                 </View>
-                <TouchableOpacity
-                  style={[styles.retryButton, { backgroundColor: theme?.error || '#e53e3e' }]}
-                  onPress={() => {
-                    setPage(0);
-                    fetchProducts(0, selectedCategoryParam, true);
-                  }}
-                >
-                  <Text style={[styles.retryButtonText, { color: theme?.onPrimary || '#ffffff' }]}>Try Again</Text>
-                </TouchableOpacity>
-              </View>
-            )}
-
-            <View style={styles.searchSection} pointerEvents="box-none">
-              <View style={[styles.searchBarContainer, { backgroundColor: theme?.surface || '#ffffff', borderColor: theme?.outlineVariant || '#e2e8f0' }]}>
-                <TouchableOpacity
-                  activeOpacity={0.7}
-                  style={styles.searchIconButton}
-                  onPress={() => {
-                    if (localSearchText.trim()) {
-                      navigateTo('search_results', { keyword: localSearchText.trim() });
-                    }
-                  }}
-                >
-                  <SearchIcon color={theme?.outline || '#718096'} size={20} />
-                </TouchableOpacity>
-
-                <TextInput
-                  style={[styles.searchInput, { color: theme?.onSurface || '#1a202c' }]}
-                  placeholder={t('search_products')}
-                  placeholderTextColor={theme?.outline || '#718096'}
-                  value={localSearchText}
-                  onChangeText={setLocalSearchText}
-                  returnKeyType="search"
-                  onSubmitEditing={() => {
-                    if (localSearchText.trim()) {
-                      navigateTo('search_results', { keyword: localSearchText.trim() });
-                    }
-                  }}
-                  {...Platform.select({
-                    web: { outlineStyle: 'none' } as any
-                  })}
-                />
-
-                <TouchableOpacity
-                  style={styles.filterBtn}
-                  activeOpacity={0.7}
-                  onPress={() => setIsBottomSheetVisible(true)}
-                >
-                  <FilterIcon color={theme?.onSurface || '#1a202c'} size={20} />
-                </TouchableOpacity>
-              </View>
-            </View>
-
-            <View>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.categoriesContainer}>
-                {categories.map((cat) => {
-                  const isCurrentActive = cat.id === activeCatId;
-                  return (
-                    <TouchableOpacity
-                      key={cat.id}
-                      onPress={() => selectCategory(cat.id, cat.value)}
-                      style={[
-                        styles.categoryPill,
-                        { backgroundColor: theme?.surface || '#ffffff', borderColor: theme?.outlineVariant || '#e2e8f0' },
-                        isCurrentActive && { backgroundColor: theme?.primary || '#004c73', borderColor: theme?.primary || '#004c73' }
-                      ]}>
-                      <Text style={[
-                        styles.categoryText,
-                        { color: theme?.onSurfaceVariant || '#4a5568' },
-                        isCurrentActive && { color: theme?.onPrimary || '#ffffff', fontWeight: '600' }
-                      ]}>
-                        {cat.name}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-            </View>
-
-            {/* STATIC, HIGH-END BRAND SOLID BANNER WITH GEOMETRIC ACCENT LINES */}
-            <View style={styles.saleBanner}>
-              {/* Abstract decorative layout patterns matching modern corporate apps */}
-              <View style={[styles.patternCircle, styles.circleOne]} />
-              <View style={[styles.patternCircle, styles.circleTwo]} />
-              <View style={styles.patternLineDivider} />
-
-              <View style={styles.saleTextCol}>
-                <Text style={styles.saleSubtitle}>EXCLUSIVES</Text>
-                <Text style={styles.saleTitle}>Flash Sale Live</Text>
-              </View>
-
-              <View style={styles.timerBadge}>
-                <ClockIcon color="#ffffff" size={14} />
-                <Text style={styles.timerText}>
-                  {formatTime(timeLeft.hours)}:{formatTime(timeLeft.minutes)}:{formatTime(timeLeft.seconds)}
-                </Text>
-              </View>
-            </View>
-
-            <View style={styles.sectionHeader}>
-              <Text style={[styles.sectionTitle, { color: theme?.onSurface || '#1a202c' }]}>
-                {selectedCategoryParam === '' ? t('new_arrival') : `${selectedCategoryParam}`}
-              </Text>
-              <TouchableOpacity activeOpacity={0.7}>
-                <Text style={[styles.seeAllText, { color: theme?.primary || '#004c73' }]}>{t('view_all')}</Text>
               </TouchableOpacity>
+
+              <View style={styles.sectionHeader}>
+                <Text style={[styles.sectionTitle, { color: theme?.onSurface || '#1a202c' }]}>
+                  {selectedCategoryParam === '' ? t('new_arrival') : `${selectedCategoryParam}`}
+                </Text>
+                <TouchableOpacity activeOpacity={0.7}>
+                  <Text style={[styles.seeAllText, { color: theme?.primary || '#004c73' }]}>{t('view_all')}</Text>
+                </TouchableOpacity>
+              </View>
             </View>
-          </View>
-        }
-        ListFooterComponent={renderFooter}
-        ListEmptyComponent={isOffline && selectedCategoryParam !== '' ? <EmptyOfflineState /> : null}
-        onEndReached={handleLoadMore}
-        onEndReachedThreshold={0.3}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={theme?.primary || '#004c73'} />
-        }
-        columnWrapperStyle={styles.columnWrapper}
-        contentContainerStyle={styles.listContent}
-      />
+          }
+          ListFooterComponent={renderFooter}
+          ListEmptyComponent={isOffline && selectedCategoryParam !== '' ? <EmptyOfflineState /> : null}
+          onEndReached={handleLoadMore}
+          onEndReachedThreshold={0.3}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={theme?.primary || '#004c73'} />
+          }
+          columnWrapperStyle={styles.columnWrapper}
+          contentContainerStyle={styles.listContent}
+        />
+      )}
 
       {/* Categories Bottom Sheet */}
       <Modal
@@ -558,7 +609,6 @@ export default function HomeScreen() {
         </TouchableWithoutFeedback>
       </Modal>
 
-      {/* Phone Verification Bottom Sheet */}
       <Modal
         visible={isPhoneModalVisible}
         animationType="slide"
@@ -566,52 +616,52 @@ export default function HomeScreen() {
         hardwareAccelerated
       >
         <View style={[styles.modalOverlay, { backgroundColor: 'rgba(17,28,45,0.5)' }]}>
-          <SafeAreaView edges={['bottom']} style={[styles.phoneBottomSheetContainer, { backgroundColor: '#ffffff' }]}>
-            <View style={styles.phoneBottomSheetHandle} />
+          {/* 1. KeyboardAvoidingView on the outside */}
+          <KeyboardAvoidingView
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            style={{ flex: 1, justifyContent: 'flex-end' }} // Ensures it pushes from bottom
+          >
+            {/* 2. SafeAreaView handles the bottom padding inside */}
+            <SafeAreaView edges={['bottom']} style={[styles.phoneBottomSheetContainer, { backgroundColor: '#ffffff' }]}>
+              <View style={styles.phoneBottomSheetHandle} />
 
-            <ScrollView
-              contentContainerStyle={styles.phoneContentWrapper}
-              bounces={false}
-              showsVerticalScrollIndicator={false}
-            >
-              <Text style={styles.phoneTitleText}>Phone Number</Text>
-              <Text style={styles.phoneSubtitleText}>Please enter your Ethiopian phone number to continue</Text>
-
-              <View style={styles.phoneInputRow}>
-                <View style={styles.countryCodeBadge}>
-                  <Text style={styles.countryCodeText}>+251</Text>
-                  <View style={styles.verticalDivider} />
-                </View>
-                <TextInput
-                  style={styles.phoneNativeInput}
-                  placeholder="911 234 567"
-                  placeholderTextColor="#a0aec0"
-                  keyboardType="phone-pad"
-                  maxLength={9}
-                  value={phoneNumberInput}
-                  onChangeText={(text) => setPhoneNumberInput(text.replace(/[^0-9]/g, ''))}
-                />
-              </View>
-
-              <View style={styles.infoMessageRow}>
-                <Text style={styles.infoIconSymbol}>ⓘ</Text>
-                <Text style={styles.infoBodyText}>We'll send a verification code via SMS.</Text>
-              </View>
-
-              <TouchableOpacity
-                style={[styles.savePhoneButton, { backgroundColor: theme?.primary || '#004c73' }]}
-                activeOpacity={0.85}
-                disabled={isSavingPhone || phoneNumberInput.length < 9}
-                onPress={handleSavePhoneNumber}
+              <ScrollView
+                contentContainerStyle={styles.phoneContentWrapper}
+                bounces={false}
+                showsVerticalScrollIndicator={false}
               >
-                {isSavingPhone ? (
-                  <ActivityIndicator color="#ffffff" size="small" />
-                ) : (
-                  <Text style={styles.savePhoneButtonText}>Save</Text>
-                )}
-              </TouchableOpacity>
-            </ScrollView>
-          </SafeAreaView>
+                <Text style={styles.phoneTitleText}>Phone Number</Text>
+                <Text style={styles.phoneSubtitleText}>Please enter your Ethiopian phone number to continue</Text>
+
+                <View style={styles.phoneInputRow}>
+                  <View style={styles.countryCodeBadge}>
+                    <Text style={styles.countryCodeText}>+251</Text>
+                    <View style={styles.verticalDivider} />
+                  </View>
+                  <TextInput
+                    style={styles.phoneNativeInput}
+                    placeholder="911 234 567"
+                    placeholderTextColor="#a0aec0"
+                    keyboardType="phone-pad"
+                    maxLength={9}
+                    value={phoneNumberInput}
+                    onChangeText={(text) => setPhoneNumberInput(text.replace(/[^0-9]/g, ''))}
+                  />
+                </View>
+
+                <TouchableOpacity
+                  style={[styles.savePhoneButton, { backgroundColor: theme?.primary || '#004c73' }]}
+                  onPress={handleSavePhoneNumber}
+                >
+                  {isSavingPhone ? (
+                    <ActivityIndicator color="#ffffff" size="small" />
+                  ) : (
+                    <Text style={styles.savePhoneButtonText}>Save</Text>
+                  )}
+                </TouchableOpacity>
+              </ScrollView>
+            </SafeAreaView>
+          </KeyboardAvoidingView>
         </View>
       </Modal>
 
