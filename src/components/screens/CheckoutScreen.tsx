@@ -9,6 +9,7 @@ import {
   ActivityIndicator,
   FlatList,
   Image,
+  KeyboardAvoidingView,
   Linking,
   Modal,
   Platform as RNPlatform,
@@ -52,6 +53,7 @@ export default function CheckoutScreen() {
   const [showSuccess, setShowSuccess] = useState(false);
   const [loading, setLoading] = useState(false);
   const [checkoutMode, setCheckoutMode] = useState<'for_me' | 'resell'>('for_me');
+  const [showAdvanceSheet, setShowAdvanceSheet] = useState(false);
 
   const basePrice = selectedProduct?.product_price || 0;
   const initialCommission = selectedProduct && 'affiliate' in selectedProduct
@@ -147,6 +149,7 @@ export default function CheckoutScreen() {
 
       const calculatedSubtotal = basePrice * quantity;
       const parsedTotalAmount = isOrderingForSelf ? (basePrice * quantity) : (resellPriceNum * quantity + SHIPPING_FEES.standard);
+      const advancePaymentAmount = parsedTotalAmount * 0.25;
 
       const timestamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
       const randomSeed = Math.floor(1000 + Math.random() * 9000);
@@ -203,7 +206,7 @@ export default function CheckoutScreen() {
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
-            amount: parsedTotalAmount.toFixed(2),
+            amount: advancePaymentAmount.toFixed(2),
             currency: 'ETB',
             email: userEmail || 'customer@dantel.org',
             first_name: firstNamePayload,
@@ -255,8 +258,10 @@ export default function CheckoutScreen() {
         alert("Please specify your city or region name in the custom location input.");
         return;
       }
+      await proceedWithOrder();
+      return;
     }
-    await proceedWithOrder();
+    setShowAdvanceSheet(true);
   };
 
   const incrementCommission = () => setResellPriceStr((resellPriceNum + 50).toString());
@@ -270,7 +275,10 @@ export default function CheckoutScreen() {
   };
 
   return (
-    <View style={styles.wrapper}>
+    <KeyboardAvoidingView
+      style={styles.wrapper}
+      behavior={RNPlatform.OS === 'ios' ? 'padding' : undefined}
+    >
       <Modal visible={showWebView} animationType="slide">
         <SafeAreaView style={{ flex: 1 }}>
           <View style={{ height: 50, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 15 }}>
@@ -301,7 +309,11 @@ export default function CheckoutScreen() {
         <View style={{ width: 40 }} />
       </View>
 
-      <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        style={styles.container}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
         <View style={styles.stepperContainer}>
           <View style={styles.stepItem}>
             <View style={[styles.stepCircle, styles.stepCircleActive]}>
@@ -361,7 +373,7 @@ export default function CheckoutScreen() {
               </View>
             </View>
 
-            <View style={styles.cardHeader}>
+            {/*  <View style={styles.cardHeader}>
               <Text style={styles.sectionTitle}>{t('payment_method')}</Text>
             </View>
             <View style={[styles.card, { alignItems: 'center' }]}>
@@ -372,7 +384,7 @@ export default function CheckoutScreen() {
               <Text style={[styles.cardTitle, { flex: 1 }]}>{t('chapa_wallet_card')}</Text>
               <Ionicons size={20} color="#0D3859" />
             </View>
-
+        */}
             <Text style={[styles.sectionTitle, { marginTop: 24, marginBottom: 12 }]}>{t('order_summary')}</Text>
             <View style={styles.summaryCard}>
               <View style={styles.productSummaryRow}>
@@ -567,8 +579,45 @@ export default function CheckoutScreen() {
         </View>
       </Modal>
 
+      <Modal visible={showAdvanceSheet} animationType="slide" transparent={true}>
+        <View style={styles.modalBackdrop}>
+          <SafeAreaView edges={['bottom']} style={[styles.pickerModalSheet, { padding: 24, alignItems: 'center', height: 'auto', borderTopLeftRadius: 24, borderTopRightRadius: 24 }]}>
+            <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: '#CBD5E1', marginBottom: 24 }} />
+            <Ionicons name="information-circle" size={48} color="#0D3859" style={{ marginBottom: 16 }} />
+            <Text style={{ fontSize: 20, fontWeight: '800', color: '#0F172A', marginBottom: 12, textAlign: 'center' }}>
+              Advance Payment
+            </Text>
+            <Text style={{ fontSize: 24, fontWeight: '700', color: '#0D3859', marginBottom: 16 }}>
+              {t('birr')} {(totalForMe * 0.25).toLocaleString()}
+            </Text>
+            <Text style={{ fontSize: 14, color: '#64748B', textAlign: 'center', marginBottom: 32, lineHeight: 22 }}>
+              You will pay this as advance and when the product arrived you will pay the rest of the payment up on delivery if the product is not like what you expected we will refund the total payment .
+            </Text>
+            
+            <TouchableOpacity
+              style={[styles.completeBtn, { width: '100%' }]}
+              onPress={() => {
+                setShowAdvanceSheet(false);
+                proceedWithOrder();
+              }}
+              disabled={loading}
+              activeOpacity={0.8}
+            >
+              {loading ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.completeBtnText}>{t('pay_now')}</Text>}
+            </TouchableOpacity>
+            
+            <TouchableOpacity
+              style={{ marginTop: 16 }}
+              onPress={() => setShowAdvanceSheet(false)}
+            >
+              <Text style={{ fontSize: 14, color: '#64748B', fontWeight: '600' }}>Cancel</Text>
+            </TouchableOpacity>
+          </SafeAreaView>
+        </View>
+      </Modal>
+
       {showShippingSheet && <ShippingBottomSheet onClose={() => setShowShippingSheet(false)} />}
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 

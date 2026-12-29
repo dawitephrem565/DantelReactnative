@@ -5,7 +5,7 @@ import { useNavigation } from '@/context/NavigationContext';
 import { useTheme } from '@/hooks/use-theme';
 import { supabase } from '@/lib/supabaseClient';
 import { Feather, Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -36,7 +36,7 @@ const ETHIOPIAN_CITIES = [
   { label: 'Arba Minch', value: 'arba_minch', hasSubCities: false }
 ];
 
-const API_BASE = 'https://dantel.org/mobileapi/newproductapi';
+const API_BASE = 'https://dantel.org/mobileapi/newproductapi?from=challenge';
 const PAGE_LIMIT = 10;
 
 const ADDIS_SUBCITIES = [
@@ -52,6 +52,7 @@ const ADDIS_SUBCITIES = [
   { label: 'Akaki Kality', value: 'akaki_kality' },
   { label: 'Lemi Kura', value: 'lemi_kura' }
 ];
+
 const GOAL_CARDS = [
   { id: 'house_rent', icon: 'home-outline', title: 'House Rent', subtitle: 'Annual stability' },
   { id: 'food', icon: 'cart-outline', title: 'Food & Groceries', subtitle: 'Monthly sustain' },
@@ -59,7 +60,7 @@ const GOAL_CARDS = [
   { id: 'transport', icon: 'car-outline', title: 'Transport', subtitle: 'Commute stability' },
 ];
 
-const CATEGORIES = ['Recommended Products', 'Watches', 'Bags', 'Electronics'];
+
 
 interface CustomSliderProps {
   min: number;
@@ -115,22 +116,20 @@ export default function ChallengeScreen() {
   const { t } = useLanguage();
   const [loading, setLoading] = useState(true);
 
-  // Layout Scroll Reference for Context Discovery Navigation
   const scrollRef = useRef<ScrollView>(null);
 
-  // State 1: Goal Setup
   const [selectedGoal, setSelectedGoal] = useState<string | null>(null);
-  const [targetAmount, setTargetAmount] = useState<number>(5000);
+  const [targetAmount, setTargetAmount] = useState<number>(0);
   const [joiningLoader, setJoiningLoader] = useState(false);
 
-  // State 2: Progress Dashboard
   const [activeGoal, setActiveGoal] = useState<any>(null);
   const [recommendedProducts, setRecommendedProducts] = useState<any[]>([]);
-  const [selectedCategory, setSelectedCategory] = useState('Recommended Products');
+  const [page, setPage] = useState(0);
+  const [hasMore, setHasMore] = useState(true);
+  const isFetching = useRef(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [favorites, setFavorites] = useState<{ [key: string]: boolean }>({});
 
-  // State 3: Product Details Flow
   const [selectedProduct, setSelectedProduct] = useState<any>(null);
   const [purchaserName, setPurchaserName] = useState('');
   const [purchaserPhone, setPurchaserPhone] = useState('');
@@ -142,7 +141,6 @@ export default function ChallengeScreen() {
   const [orderLoading, setOrderLoading] = useState(false);
   const [shareSheetVisible, setShareSheetVisible] = useState(false);
 
-  // State 4: Success Pop-up Metadata
   const [showSuccessSheet, setShowSuccessSheet] = useState(false);
   const [lastSavedOrder, setLastSavedOrder] = useState<any>(null);
 
@@ -166,7 +164,7 @@ export default function ChallengeScreen() {
 
       if (goalData) {
         await fetchGoalProgress(user.uid);
-        await fetchRecommendedProducts();
+        await fetchRecommendedProducts(0, true);
       } else {
         setActiveGoal(null);
       }
@@ -187,16 +185,33 @@ export default function ChallengeScreen() {
         .maybeSingle();
 
       if (data) {
-        setActiveGoal(data);
+        // Map real view columns: earned_amount, orders_sold, progress_percent
+        setActiveGoal({
+          ...data,
+          target_amount: Number(data.target_amount || 0),
+          earned_amount: Number(data.earned_amount || 0),
+          orders_sold: Number(data.orders_sold || 0),
+          progress_percent: Number(data.progress_percent || 0),
+        });
       } else {
-        const { data: fallbackData } = await supabase.from('goals').select('*').eq('user_id', uid).maybeSingle();
+        const { data: fallbackData } = await supabase
+          .from('goals')
+          .select('*')
+          .eq('user_id', uid)
+          .maybeSingle();
+
         if (fallbackData) {
+          const targetAmt = Number(fallbackData.target_amount || 0);
+          const earnedAmt = Number(fallbackData.earned_amount || 0);
+          const derivedPercent = targetAmt > 0 ? (earnedAmt / targetAmt) * 100 : 0;
+
           setActiveGoal({
             ...fallbackData,
-            current_amount: 0,
-            products_sold: 3,
-            total_products_target: 8,
-            status: 'active'
+            target_amount: targetAmt,
+            earned_amount: earnedAmt,
+            orders_sold: Number(fallbackData.orders_sold || 0),
+            progress_percent: Number(fallbackData.progress_percent || derivedPercent),
+            status: fallbackData.status || 'active'
           });
         }
       }
@@ -205,48 +220,65 @@ export default function ChallengeScreen() {
     }
   };
 
-  const fetchRecommendedProducts = async () => {
-    try {
-      setLoading(true);
-      const response = await fetch(API_BASE);
+  const fetchRecommendedProducts = useCallback(async (pageNum: number, replace = false) => {
+    if (isFetching.current) return;
+    isFetching.current = true;
 
-      if (!response.ok) {
-        throw new Error(`HTTP network exception error: ${response.status}`);
-      }
+    try {
+      const url = `${API_BASE}&page=${pageNum}&limit=${PAGE_LIMIT}&select=*&order=created_at.desc`;
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 7500);
+
+      const response = await fetch(url, { signal: controller.signal });
+      clearTimeout(timeoutId);
+
+      if (!response.ok) throw new Error(`HTTP error: ${response.status}`);
 
       const data = await response.json();
+      const rawProducts: any[] = Array.isArray(data)
+        ? data
+        : (data.selection_search_product || []);
 
-      if (data) {
-        const rawProducts = Array.isArray(data) ? data : (data.selection_search_product || []);
+      const formattedProducts = rawProducts.map((item: any) => ({
+        id: String(item.id || item.product_id),
+        product_name: item.product_name || 'Premium Item',
+        product_category: item.product_category || 'COLLECTION',
+        product_price: Number(item.product_price || 0),
+        commission: Number(item.affiliate?.current_markup || item.commission || 0),
+        product_image: item.product_image || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600',
+        description: item.description || item.product_description || item.product_descr || 'No product description available.'
+      }));
 
-        if (rawProducts.length > 0) {
-          const formattedProducts = rawProducts.map((item: any) => ({
-            id: String(item.id || item.product_id),
-            product_name: item.product_name || 'Premium Item',
-            product_category: item.product_category || 'COLLECTION',
-            product_price: Number(item.product_price || 0),
-            commission: Number(item.affiliate?.current_markup || item.commission || 0),
-            product_image: item.product_image || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600',
-            description: item.description || item.product_description || item.product_descr || 'No product description available.'
-          }));
-          setRecommendedProducts(formattedProducts);
-        } else {
-          setRecommendedProducts([]);
-        }
+      if (replace) {
+        setRecommendedProducts(formattedProducts);
       } else {
-        setRecommendedProducts([]);
+        setRecommendedProducts((prev) => {
+          const safePrev = Array.isArray(prev) ? prev : [];
+          const existingIds = new Set(safePrev.map((p) => p?.id).filter(Boolean));
+          const newItems = formattedProducts.filter((p) => p.id && !existingIds.has(p.id));
+          return [...safePrev, ...newItems];
+        });
       }
+
+      setHasMore(rawProducts.length === PAGE_LIMIT);
     } catch (err: any) {
-      console.log('Error catching mobileapi products list:', err.message);
-      setRecommendedProducts([]);
+      console.log('Error fetching challenge products:', err.message);
+      if (replace) setRecommendedProducts([]);
     } finally {
-      setLoading(false);
+      isFetching.current = false;
+    }
+  }, []);
+
+  const handleLoadMore = () => {
+    if (!isFetching.current && hasMore) {
+      const nextPage = page + 1;
+      setPage(nextPage);
+      fetchRecommendedProducts(nextPage, false);
     }
   };
 
   const handleGoalSelection = (id: string) => {
     setSelectedGoal(id);
-    // Smooth scroll down to highlight slider configurations to keep non-tech savvy users oriented
     setTimeout(() => {
       scrollRef.current?.scrollTo({ y: 340, animated: true });
     }, 60);
@@ -659,10 +691,10 @@ export default function ChallengeScreen() {
           </View>
         </Modal>
 
-        <ShareBottomSheet 
-          visible={shareSheetVisible} 
-          onClose={() => setShareSheetVisible(false)} 
-          product={selectedProduct} 
+        <ShareBottomSheet
+          visible={shareSheetVisible}
+          onClose={() => setShareSheetVisible(false)}
+          product={selectedProduct}
         />
       </SafeAreaView>
     );
@@ -670,121 +702,118 @@ export default function ChallengeScreen() {
 
   // STATE 2: ACTIVE PROGRESS DASHBOARD MAIN UI
   if (activeGoal) {
-    const target = activeGoal.target_amount || 5000;
-    const soldCount = activeGoal.products_sold || 3;
-    const totalTargetCount = activeGoal.total_products_target || 8;
-    const progressPercent = Math.min(1, soldCount / totalTargetCount);
+    const target = Number(activeGoal.target_amount || 0);
+    const earnedAmount = Number(activeGoal.earned_amount || 0);
+    const ordersSold = Number(activeGoal.orders_sold || 0);
+    // progress_percent comes from the DB (e.g. 12.40). Convert to 0-1 range for bar width.
+    const progressPercent = Math.min(1, Number(activeGoal.progress_percent || 0) / 100);
+
+    const goalTitleFallback: { [key: string]: string } = {
+      house_rent: 'House Rent',
+      food: 'Food & Groceries',
+      school_fees: 'School Fees',
+      transport: 'Transport'
+    };
+
+    const displayGoalType = activeGoal.goal_type || 'Challenge';
+    const localizedGoalName = t(displayGoalType);
+    const finalizedGoalLabel = localizedGoalName !== displayGoalType
+      ? localizedGoalName
+      : (goalTitleFallback[displayGoalType] || displayGoalType);
 
     return (
       <SafeAreaView edges={['bottom']} style={[styles.mainWrapper, { backgroundColor: '#f9f9f9' }]}>
-        <ScrollView contentContainerStyle={styles.scrollContainer} showsVerticalScrollIndicator={false}>
-          <View style={[styles.luxeCard, { backgroundColor: '#004c73' }]}>
-            <View style={styles.luxeCardHeader}>
-              <View>
-                <Text style={styles.luxeStatusText}>{t('current_status')}</Text>
-                <Text style={styles.luxePlanTitle}>{t('your_selling_plan')}</Text>
-              </View>
-              <View style={styles.challengePill}>
-                <Text style={styles.challengePillText}>{t('challenge')}</Text>
-              </View>
-            </View>
+        <FlatList
+          data={recommendedProducts}
+          keyExtractor={(item) => item.id}
+          numColumns={2}
+          columnWrapperStyle={{ paddingHorizontal: 16, gap: 12 }}
+          contentContainerStyle={{ paddingBottom: 32 }}
+          showsVerticalScrollIndicator={false}
+          onEndReached={handleLoadMore}
+          onEndReachedThreshold={0.3}
+          ListHeaderComponent={
+            <>
+              {/* PROGRESS CARD */}
+              <View style={[styles.luxeCard, { backgroundColor: '#004c73' }]}>
+                <View style={styles.luxeCardHeader}>
+                  <View>
+                    <Text style={styles.luxeStatusText}>{t('current_status')}</Text>
+                    <Text style={styles.luxePlanTitle}>{t('your_selling_plan')} ({finalizedGoalLabel})</Text>
+                  </View>
+                </View>
 
-            <Text style={styles.luxeTargetDescription}>
-              Sell {totalTargetCount} products to earn <Text style={{ fontWeight: 'bold' }}>{target.toLocaleString()} ETB</Text>
-            </Text>
+                <Text style={styles.luxeTargetDescription}>
+                  Earn <Text style={{ fontWeight: 'bold' }}>{target.toLocaleString()} ETB</Text> — {ordersSold} order{ordersSold !== 1 ? 's' : ''} sold so far
+                </Text>
 
-            <View style={styles.luxeProgressMetricsRow}>
-              <Text style={styles.luxeProgressMetricsText}>Progress ({soldCount}/{totalTargetCount})</Text>
-              <Text style={styles.luxeProgressMetricsText}>{Math.round(progressPercent * 100)}%</Text>
-            </View>
-
-            <View style={styles.luxeBarTrack}>
-              <View style={[styles.luxeBarFill, { width: `${progressPercent * 100}%` }]} />
-            </View>
-          </View>
-
-          <View style={styles.searchContainer}>
-            <Ionicons name="search-outline" size={20} color="#7e7e7e" style={styles.searchIcon} />
-            <TextInput
-              style={styles.searchInput}
-              placeholder="Search premium products..."
-              placeholderTextColor="#9e9e9e"
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-              onSubmitEditing={() => {
-                if (searchQuery.trim().length > 0) {
-                  navigateTo('challenge_search', { keyword: searchQuery.trim() });
-                }
-              }}
-              returnKeyType="search"
-            />
-          </View>
-
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.categoriesScroll}>
-            {CATEGORIES.map((cat, idx) => {
-              const isCatSelected = selectedCategory === cat;
-              return (
-                <TouchableOpacity
-                  key={idx}
-                  onPress={() => setSelectedCategory(cat)}
-                  style={[
-                    styles.categoryPill,
-                    {
-                      backgroundColor: isCatSelected ? '#004c73' : '#f0f0f0',
-                      marginRight: idx === CATEGORIES.length - 1 ? 32 : Spacing.sm
-                    }
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.categoryPillText,
-                      {
-                        color: isCatSelected ? '#ffffff' : '#4a4a4a',
-                        fontWeight: isCatSelected ? '600' : '400'
-                      }
-                    ]}
-                  >
-                    {cat}
+                <View style={styles.luxeProgressMetricsRow}>
+                  <Text style={styles.luxeProgressMetricsText}>
+                    {earnedAmount.toLocaleString()} / {target.toLocaleString()} ETB
                   </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
+                  <Text style={styles.luxeProgressMetricsText}>{Number(activeGoal.progress_percent || 0).toFixed(1)}%</Text>
+                </View>
 
-          <View style={styles.gridContainer}>
-            {recommendedProducts.map((item) => {
-              const isFav = !!favorites[item.id];
-              return (
-                <TouchableOpacity
-                  key={item.id}
-                  activeOpacity={0.9}
-                  onPress={() => setSelectedProduct(item)}
-                  style={styles.luxeProductCard}
-                >
-                  <View style={styles.imageWrapper}>
-                    <Image source={{ uri: item.product_image }} style={styles.luxeProductImage} />
-                    <TouchableOpacity
-                      activeOpacity={0.8}
-                      onPress={() => toggleFavorite(item.id)}
-                      style={styles.favoriteCircleButton}
-                    >
-                      <Ionicons
-                        name={isFav ? "heart" : "heart-outline"}
-                        size={18}
-                        color={isFav ? "#e11d48" : "#4a4a4a"}
-                      />
-                    </TouchableOpacity>
-                  </View>
-                  <View style={styles.luxeProductInfo}>
-                    <Text style={styles.luxeProductName} numberOfLines={1}>{item.product_name}</Text>
-                    <Text style={styles.luxeProductCommission}>Commission: {item.commission} ETB</Text>
-                    <Text style={styles.luxeProductPrice}>{Number(item.product_price).toLocaleString()} ETB</Text>
-                  </View>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        </ScrollView>
+                <View style={styles.luxeBarTrack}>
+                  <View style={[styles.luxeBarFill, { width: `${progressPercent * 100}%` }]} />
+                </View>
+              </View>
+
+              {/* SEARCH BAR */}
+              <View style={styles.searchContainer}>
+                <Ionicons name="search-outline" size={20} color="#7e7e7e" style={styles.searchIcon} />
+                <TextInput
+                  style={styles.searchInput}
+                  placeholder="Search premium products..."
+                  placeholderTextColor="#9e9e9e"
+                  value={searchQuery}
+                  onChangeText={setSearchQuery}
+                  onSubmitEditing={() => {
+                    if (searchQuery.trim().length > 0) {
+                      navigateTo('challenge_search', { keyword: searchQuery.trim() });
+                    }
+                  }}
+                  returnKeyType="search"
+                />
+              </View>
+            </>
+          }
+          ListFooterComponent={
+            isFetching.current && hasMore
+              ? <ActivityIndicator size="small" color="#004c73" style={{ marginVertical: 16 }} />
+              : null
+          }
+          renderItem={({ item }) => {
+            const isFav = !!favorites[item.id];
+            return (
+              <TouchableOpacity
+                activeOpacity={0.9}
+                onPress={() => setSelectedProduct(item)}
+                style={[styles.luxeProductCard, { flex: 1 }]}
+              >
+                <View style={styles.imageWrapper}>
+                  <Image source={{ uri: item.product_image }} style={styles.luxeProductImage} />
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={() => toggleFavorite(item.id)}
+                    style={styles.favoriteCircleButton}
+                  >
+                    <Ionicons
+                      name={isFav ? 'heart' : 'heart-outline'}
+                      size={18}
+                      color={isFav ? '#e11d48' : '#4a4a4a'}
+                    />
+                  </TouchableOpacity>
+                </View>
+                <View style={styles.luxeProductInfo}>
+                  <Text style={styles.luxeProductName} numberOfLines={1}>{item.product_name}</Text>
+                  <Text style={styles.luxeProductCommission}>Commission: {item.commission} ETB</Text>
+                  <Text style={styles.luxeProductPrice}>{Number(item.product_price).toLocaleString()} ETB</Text>
+                </View>
+              </TouchableOpacity>
+            );
+          }}
+        />
       </SafeAreaView>
     );
   }
@@ -804,7 +833,6 @@ export default function ChallengeScreen() {
           </Text>
         </View>
 
-
         <View style={styles.cardsGrid}>
           {GOAL_CARDS.map((card) => {
             const isSelected = selectedGoal === card.id;
@@ -819,7 +847,7 @@ export default function ChallengeScreen() {
                     borderColor: isSelected ? theme?.primary : theme?.outlineVariant
                   }
                 ]}
-                onPress={() => handleGoalSelection(card.id)} // Keeps exact raw string logic intact
+                onPress={() => handleGoalSelection(card.id)}
               >
                 <MaterialCommunityIcons
                   name={card.icon as any}
@@ -827,13 +855,11 @@ export default function ChallengeScreen() {
                   color={isSelected ? theme?.primary : theme?.onSurface}
                 />
 
-                {/* Only the text the user sees is wrapped and translated dynamically */}
                 <Text style={[styles.goalCardTitle, { color: theme?.onSurface }]}>
                   {t(card.id) !== card.id ? t(card.id) : card.title}
                 </Text>
 
                 <Text style={[styles.goalCardSubtitle, { color: theme?.onSurfaceVariant }]}>
-                  {/* Dynamically matches your translation system framework keys */}
                   {card.id === 'house_rent' ? t('annual_stability') :
                     card.id === 'food' ? t('monthly_sustain') :
                       card.id === 'school_fees' ? t('future_investment') :
@@ -872,7 +898,6 @@ export default function ChallengeScreen() {
             <ActivityIndicator color={theme?.onPrimary} />
           ) : (
             <Text style={[styles.startButtonText, { color: selectedGoal ? theme?.onPrimary : theme?.onSurfaceVariant }]}>
-
               {t('StartChallenge')}
             </Text>
           )}
@@ -888,26 +913,10 @@ const styles = StyleSheet.create({
   headerBlock: { marginBottom: Spacing.lg },
   mainTitle: { ...Typography.headlineLg, marginBottom: 4 },
   mainSubtitle: { ...Typography.bodyMd, lineHeight: 20 },
-
-  // Enforced Grid Architecture
-  cardsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    rowGap: 14,
-    columnGap: 10,
-    marginBottom: Spacing.xl
-  },
-  goalCard: {
-    width: '48.5%',
-    padding: Spacing.md,
-    borderRadius: Shapes.lg,
-    borderWidth: 1.5,
-    gap: Spacing.xs
-  },
+  cardsGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 14, columnGap: 10, marginBottom: Spacing.xl },
+  goalCard: { width: '48.5%', padding: Spacing.md, borderRadius: Shapes.lg, borderWidth: 1.5, gap: Spacing.xs },
   goalCardTitle: { ...Typography.labelLg, marginTop: Spacing.xs },
   goalCardSubtitle: { ...Typography.bodySm },
-
   sliderSection: { padding: Spacing.lg, borderRadius: Shapes.lg, borderWidth: 1, marginBottom: Spacing.xl },
   sliderHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: Spacing.lg },
   sliderLabel: { ...Typography.title, fontSize: 16 },
@@ -915,16 +924,13 @@ const styles = StyleSheet.create({
   durationRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: Spacing.lg },
   durationLabel: { ...Typography.bodyMd },
   durationValue: { ...Typography.labelLg },
-
   sliderWrapper: { height: 40, justifyContent: 'center' },
   sliderTrack: { height: 8, borderRadius: 4 },
   sliderFill: { height: '100%', borderRadius: 4 },
   sliderThumb: { position: 'absolute', width: 24, height: 24, borderRadius: 12, borderWidth: 3, borderColor: '#ffffff', elevation: 4 },
-
   startButton: { height: 54, borderRadius: Shapes.full, justifyContent: 'center', alignItems: 'center' },
   startButtonText: { ...Typography.labelLg },
-
-  luxeCard: { padding: 20, borderRadius: 16, marginTop: 4, marginBottom: 18 },
+  luxeCard: { padding: 20, borderRadius: 16, marginTop: 4, marginBottom: 18, marginHorizontal: 16 },
   luxeCardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 },
   luxeStatusText: { fontSize: 11, fontWeight: '600', color: '#a3c7de', letterSpacing: 0.5 },
   luxePlanTitle: { fontSize: 20, fontWeight: '700', color: '#ffffff', marginTop: 2 },
@@ -935,15 +941,12 @@ const styles = StyleSheet.create({
   luxeProgressMetricsText: { color: '#ffffff', fontSize: 12, opacity: 0.9 },
   luxeBarTrack: { height: 6, backgroundColor: 'rgba(255,255,255,0.25)', borderRadius: 3, overflow: 'hidden' },
   luxeBarFill: { height: '100%', backgroundColor: '#ffffff', borderRadius: 3 },
-
-  searchContainer: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#f0f0f0', height: 46, borderRadius: 12, paddingHorizontal: 14, marginBottom: 16 },
+  searchContainer: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#f0f0f0', height: 46, borderRadius: 12, paddingHorizontal: 14, marginBottom: 16, marginHorizontal: 16 },
   searchIcon: { marginRight: 8 },
   searchInput: { flex: 1, fontSize: 14, color: '#1a1a1a' },
-
   categoriesScroll: { marginBottom: 20, flexDirection: 'row' },
   categoryPill: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, justifyContent: 'center', alignItems: 'center' },
   categoryPillText: { fontSize: 13 },
-
   gridContainer: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
   luxeProductCard: { width: '48%', marginBottom: 20 },
   imageWrapper: { position: 'relative', width: '100%', height: 190, borderRadius: 12, overflow: 'hidden', backgroundColor: '#eaeaea' },
@@ -953,7 +956,6 @@ const styles = StyleSheet.create({
   luxeProductName: { fontSize: 14, color: '#2d2d2d', fontWeight: '400', marginBottom: 2 },
   luxeProductCommission: { fontSize: 11, color: '#992e2e', fontWeight: '500', marginBottom: 2 },
   luxeProductPrice: { fontSize: 15, color: '#002f4c', fontWeight: '700' },
-
   detailsHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, height: 56, borderBottomWidth: 1, borderBottomColor: '#f0f0f0', backgroundColor: '#ffffff' },
   detailsHeaderTitle: { fontSize: 18, fontWeight: '700', color: '#002f4c' },
   detailsImageFrame: { width: '100%', height: 380, backgroundColor: '#111111', position: 'relative', justifyContent: 'center', alignItems: 'center' },
@@ -961,49 +963,38 @@ const styles = StyleSheet.create({
   carouselDotsContainer: { position: 'absolute', bottom: 16, flexDirection: 'row', gap: 6 },
   carouselDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.4)' },
   carouselDotActive: { width: 20, backgroundColor: '#004c73' },
-
   detailsMetadataBlock: { paddingHorizontal: 20, paddingTop: 24 },
   detailsCategoryText: { fontSize: 12, color: '#5c768d', fontWeight: '600', letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 4 },
   detailsProductNameText: { fontSize: 22, fontWeight: '700', color: '#111111', marginBottom: 16 },
-
   luxeSplitInfoBox: { backgroundColor: '#004c73', borderRadius: 12, flexDirection: 'row', paddingVertical: 16, marginBottom: 24 },
   splitBoxSection: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   splitBoxLabel: { fontSize: 11, color: '#a3c7de', fontWeight: '500', letterSpacing: 0.5, marginBottom: 2 },
   splitBoxValue: { fontSize: 20, fontWeight: '700', color: '#ffffff' },
-
   productDescHeader: { fontSize: 15, fontWeight: '700', color: '#2c2c2c', marginBottom: 10 },
   productDescBody: { fontSize: 14, color: '#555555', lineHeight: 22, marginBottom: 18 },
-
   badgeRowElement: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8, backgroundColor: '#f2f4f5', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, alignSelf: 'flex-start' },
   badgeText: { fontSize: 12, color: '#2c2c2c', fontWeight: '500' },
-
   purchaserFormCard: { backgroundColor: '#f4f4f4', padding: 18, borderRadius: 12, marginTop: 24, marginBottom: 24 },
   formCardHeader: { fontSize: 15, fontWeight: '700', color: '#1a1a1a', marginBottom: 16 },
   formInputLabel: { fontSize: 12, color: '#555555', fontWeight: '600', marginBottom: 6 },
   formTextInput: { backgroundColor: '#fcfcfc', borderWidth: 1, borderColor: '#dbdbdb', borderRadius: 8, height: 44, paddingHorizontal: 12, fontSize: 14, color: '#111111', marginBottom: 16 },
   formTextArea: { height: 56, paddingTop: 10, paddingBottom: 10, marginBottom: 0 },
-
   phoneInputRow: { flexDirection: 'row', width: '100%', marginBottom: 16 },
   phonePrefixBox: { width: 60, backgroundColor: '#eaeaea', borderWidth: 1, borderColor: '#dbdbdb', borderRightWidth: 0, borderTopLeftRadius: 8, borderBottomLeftRadius: 8, justifyContent: 'center', alignItems: 'center', height: 44 },
   phonePrefixText: { fontSize: 14, color: '#4a4a4a', fontWeight: '600' },
   phoneInputControl: { flex: 1, borderTopLeftRadius: 0, borderBottomLeftRadius: 0, marginBottom: 0 },
-
   dropdownSelectorTrigger: { backgroundColor: '#fcfcfc', borderWidth: 1, borderColor: '#dbdbdb', borderRadius: 8, height: 44, paddingHorizontal: 14, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
   dropdownTriggerText: { fontSize: 14, color: '#111111' },
-
   checkboxContainerRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginTop: 18 },
   checkboxLabelText: { flex: 1, fontSize: 12, color: '#555555', lineHeight: 16 },
-
   orderNowButton: { height: 50, borderRadius: 25, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', elevation: 2, marginTop: 8 },
   orderNowButtonText: { color: '#ffffff', fontSize: 15, fontWeight: '700' },
-
   modalOverlayWrapper: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'center', alignItems: 'center', paddingHorizontal: 24 },
   dropdownModalCardContainer: { backgroundColor: '#ffffff', width: '100%', borderRadius: 16, padding: 20, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.15, shadowRadius: 12, elevation: 6 },
   dropdownModalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingBottom: 14, marginBottom: 8, borderBottomWidth: 1, borderBottomColor: '#f0f0f0' },
   dropdownModalTitleText: { fontSize: 16, fontWeight: '700', color: '#002f4c' },
   dropdownModalItem: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: '#f0f0f0' },
   dropdownModalItemText: { fontSize: 14, color: '#2d2d2d' },
-
   bottomSheetBackdrop: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.5)', justifyContent: 'flex-end' },
   bottomSheetContainer: { backgroundColor: '#ffffff', borderTopLeftRadius: 32, borderTopRightRadius: 32, paddingHorizontal: 24, paddingBottom: 34, alignItems: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: -4 }, shadowOpacity: 0.1, shadowRadius: 10, elevation: 16 },
   bottomSheetDragHandle: { width: 48, height: 5, backgroundColor: '#EAEAEA', borderRadius: 2.5, marginTop: 12, marginBottom: 24 },

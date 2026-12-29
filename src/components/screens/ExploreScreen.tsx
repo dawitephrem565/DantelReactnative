@@ -1,11 +1,16 @@
 import { Typography } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { useNavigation } from '@/context/NavigationContext';
 import { MaterialCommunityIcons, MaterialIcons } from '@expo/vector-icons';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   Dimensions,
   Image,
+  Linking,
+  Modal,
+  Platform as RNPlatform,
   Platform,
   RefreshControl,
   ScrollView,
@@ -15,6 +20,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 interface APIProduct {
   id: string;
@@ -35,9 +41,11 @@ const cardWidth = (width - (HORIZONTAL_PADDING * 2) - GRID_GAP) / 2;
 export default function ExploreScreen() {
   // Cast context safely to bypass TypeScript object mapping validation errors
   const theme = useTheme() as any;
+  const { navigateTo } = useNavigation();
   const [products, setProducts] = useState<APIProduct[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
+  const [showComingSoon, setShowComingSoon] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
 
   const fetchBulkProducts = useCallback(async () => {
@@ -113,7 +121,7 @@ export default function ExploreScreen() {
               Describe any product in detail, and our AI will source the best bulk prices globally for you.
             </Text>
 
-            <TouchableOpacity style={styles.aiActionButtonWhitePill} activeOpacity={0.9}>
+            <TouchableOpacity style={styles.aiActionButtonWhitePill} activeOpacity={0.9} onPress={() => setShowComingSoon(true)}>
               <Text style={styles.aiActionButtonLabelStringText}>Start Sourcing</Text>
             </TouchableOpacity>
           </View>
@@ -136,7 +144,12 @@ export default function ExploreScreen() {
         ) : (
           <View style={styles.masonryDoubleColumnProductGrid}>
             {filteredProducts.map((item) => (
-              <View key={item.id} style={styles.wholesaleProductItemCardElement}>
+              <TouchableOpacity 
+                key={item.id} 
+                style={styles.wholesaleProductItemCardElement}
+                activeOpacity={0.85}
+                onPress={() => navigateTo('bulk_order_details', item)}
+              >
 
                 {/* Visual Thumbnail Rendering Canvas Wrapper Area */}
                 <View style={[styles.cardMediaCanvasAssetFrame, { backgroundColor: '#FFFFFF' }]}>
@@ -176,7 +189,7 @@ export default function ExploreScreen() {
                   </Text>
                 </View>
 
-              </View>
+              </TouchableOpacity>
             ))}
           </View>
         )}
@@ -184,13 +197,39 @@ export default function ExploreScreen() {
         <View style={styles.bottomVerticalScrollPaddingSpacerBlock} />
       </ScrollView>
 
-      {/* Persistent Lower Layer Floating Assistant Shortcut Navigation Anchor Utility Button */}
+      {/* AI Assistant Floating Action Button */}
       <TouchableOpacity
         style={[styles.stickyAssistantFloatingActionButtonFAB, { backgroundColor: '#003350' }]}
         activeOpacity={0.9}
+        onPress={() => setShowComingSoon(true)}
       >
         <MaterialCommunityIcons name="robot" color="#FFFFFF" size={24} />
       </TouchableOpacity>
+
+      {/* Coming Soon Bottom Sheet */}
+      <Modal visible={showComingSoon} animationType="slide" transparent>
+        <View style={styles.modalBackdrop}>
+          <SafeAreaView edges={['bottom']} style={styles.comingSoonSheet}>
+            <View style={styles.sheetHandle} />
+            <MaterialCommunityIcons name="robot-outline" size={64} color="#005C8A" style={{ alignSelf: 'center', marginBottom: 16 }} />
+            <Text style={styles.comingSoonTitle}>Coming Soon</Text>
+            <Text style={styles.comingSoonMessage}>
+              Dantel will soon help you find the best products in the market with AI sourcing. Stay tuned!
+            </Text>
+            <TouchableOpacity style={styles.updateBtn} onPress={() => {
+              const url = Platform.OS === 'ios' 
+                ? 'https://apps.apple.com/us/app/dantel/id6499196586' 
+                : 'https://play.google.com/store/apps/details?id=com.filenber.Pulto&hl=en';
+              Linking.openURL(url);
+            }}>
+              <Text style={styles.updateBtnText}>Check Update</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.closeBtn} onPress={() => setShowComingSoon(false)}>
+              <Text style={styles.closeBtnText}>Close</Text>
+            </TouchableOpacity>
+          </SafeAreaView>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -241,7 +280,7 @@ const styles = StyleSheet.create({
   aiTagLabelRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 6,
     marginBottom: 8,
   },
   aiTagLabelTextString: {
@@ -383,4 +422,13 @@ const styles = StyleSheet.create({
     elevation: 6,
     zIndex: 99,
   },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.4)', justifyContent: 'flex-end' },
+  comingSoonSheet: { backgroundColor: '#FFFFFF', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 24, alignItems: 'center' },
+  sheetHandle: { width: 40, height: 4, borderRadius: 2, backgroundColor: '#CBD5E1', alignSelf: 'center', marginBottom: 24 },
+  comingSoonTitle: { fontSize: 20, fontWeight: '800', color: '#0F172A', marginBottom: 12 },
+  comingSoonMessage: { fontSize: 14, color: '#64748B', textAlign: 'center', marginBottom: 24, lineHeight: 22 },
+  updateBtn: { width: '100%', backgroundColor: '#005C8A', paddingVertical: 14, borderRadius: 12, alignItems: 'center', marginBottom: 12 },
+  updateBtnText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
+  closeBtn: { width: '100%', backgroundColor: '#F1F5F9', paddingVertical: 14, borderRadius: 12, alignItems: 'center' },
+  closeBtnText: { color: '#0F172A', fontSize: 16, fontWeight: '600' }
 });

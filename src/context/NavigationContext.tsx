@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import React, { createContext, useContext, useState } from 'react';
 
 // 1. Define your screen identifier union type
-export type ScreenType = 'home' | 'product' | 'search_results' | 'checkout' | 'challenge_search';
+export type ScreenType = 'home' | 'product' | 'search_results' | 'checkout' | 'challenge_search' | 'bulk_order_details';
 
 // 2. Define the product data shape structure
 export interface Product {
@@ -72,6 +72,17 @@ export function NavigationProvider({ children }: { children: React.ReactNode }) 
       setScreenHistory((prev) => [...prev, screen]);
       setCurrentScreen(screen);
       router.push('/checkout');
+      return;
+    }
+
+    if (screen === 'bulk_order_details' && payload) {
+      setSelectedProduct(payload);
+      setScreenHistory((prev) => [...prev, screen]);
+      setCurrentScreen(screen);
+      router.push({
+        pathname: '/bulk-order/[id]',
+        params: { id: payload.id }
+      });
       return;
     }
 

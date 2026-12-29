@@ -86,7 +86,7 @@ export default function SearchResultFromChallenge() {
 
         try {
             const encodedQuery = encodeURIComponent(searchKeyword || '');
-            const baseApiUrl = `https://dantel3.vercel.app/api/search?q=${encodedQuery}&page=${pageNum}&limit=${PAGE_LIMIT}`;
+            const baseApiUrl = `https://dantel.org/mobileapi/searchedkey?q=${encodedQuery}&page=${pageNum}&limit=${PAGE_LIMIT}`;
 
             const url = Platform.OS === 'web'
                 ? `https://corsproxy.io/?url=${encodeURIComponent(baseApiUrl)}`
@@ -104,12 +104,12 @@ export default function SearchResultFromChallenge() {
                 if (Platform.OS === 'web') {
                     if (wrapperData && typeof wrapperData.contents === 'string' && wrapperData.contents !== "undefined") {
                         const jsonData = JSON.parse(wrapperData.contents);
-                        fetched = jsonData.selection_search_product || jsonData.data || jsonData.products || jsonData || [];
+                        fetched = jsonData.search_results || jsonData.selection_search_product || jsonData.data || jsonData.products || jsonData || [];
                     } else {
-                        fetched = wrapperData.selection_search_product || wrapperData.data || wrapperData.products || wrapperData || [];
+                        fetched = wrapperData.search_results || wrapperData.selection_search_product || wrapperData.data || wrapperData.products || wrapperData || [];
                     }
                 } else {
-                    fetched = wrapperData.selection_search_product || wrapperData.data || wrapperData.products || wrapperData || [];
+                    fetched = wrapperData.search_results || wrapperData.selection_search_product || wrapperData.data || wrapperData.products || wrapperData || [];
                 }
             } catch (e) {
                 console.error("Failed to parse JSON", e);

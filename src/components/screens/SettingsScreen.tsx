@@ -27,6 +27,8 @@ if (Platform.OS !== 'web') {
 
 const PHONE_CACHE_KEY = '@user_phone_number';
 
+import { router } from 'expo-router';
+
 export default function SettingsScreen() {
   // 2. Consume the absolute global translation hook 
   const { t } = useLanguage();
@@ -264,7 +266,20 @@ export default function SettingsScreen() {
             </View>
           </TouchableOpacity>
 
-          <TouchableOpacity style={[styles.signOutRow, { borderColor: theme.surfaceVariant }]} activeOpacity={0.7}>
+          <TouchableOpacity
+            style={[styles.signOutRow, { borderColor: theme.surfaceVariant }]}
+            activeOpacity={0.7}
+            onPress={async () => {
+              try {
+                if (auth) {
+                  await auth().signOut();
+                }
+                router.replace('/login');
+              } catch (e) {
+                console.error(e);
+              }
+            }}
+          >
             <Text style={[styles.signOutLabel, { color: theme.error }]}>{t('sign_out')}</Text>
           </TouchableOpacity>
         </View>

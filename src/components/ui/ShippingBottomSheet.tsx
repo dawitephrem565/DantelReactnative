@@ -47,13 +47,18 @@ export default function ShippingBottomSheet({ onClose }: Props) {
   return (
     <Modal visible animationType="slide" transparent onRequestClose={onClose}>
       <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={onClose} />
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.sheetWrapper}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'padding'} style={styles.sheetWrapper}>
         <SafeAreaView edges={['bottom']} style={styles.sheet}>
           <View style={styles.handle} />
           <Text style={styles.title}>Shipping Address</Text>
           <Text style={styles.subtitle}>Enter your delivery details below</Text>
 
-          <ScrollView showsVerticalScrollIndicator={false} style={{ marginTop: 8 }}>
+          <ScrollView 
+            showsVerticalScrollIndicator={false} 
+            style={{ marginTop: 8 }}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{ paddingBottom: 40 }}
+          >
             <Text style={styles.label}>Full Name</Text>
             <TextInput
               style={[styles.input, errors.fullName ? styles.inputError : null]}

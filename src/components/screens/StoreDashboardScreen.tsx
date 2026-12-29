@@ -1,7 +1,9 @@
 import { useTheme } from '@/hooks/use-theme';
 import { supabase } from '@/lib/supabaseClient';
 import { Feather, Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import * as FileSystem from 'expo-file-system/legacy';
 import * as ImagePicker from 'expo-image-picker';
+import { decode } from 'base64-arraybuffer';
 import { useEffect, useState } from 'react';
 import {
     ActivityIndicator,
@@ -10,6 +12,7 @@ import {
     FlatList,
     Image,
     KeyboardAvoidingView,
+    Linking,
     Modal,
     Platform,
     RefreshControl,
@@ -20,6 +23,14 @@ import {
     TouchableOpacity,
     View
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+let auth: any = null;
+let firestore: any = null;
+if (Platform.OS !== 'web') {
+    auth = require('@react-native-firebase/auth').default;
+    firestore = require('@react-native-firebase/firestore').default;
+}
 
 const { width } = Dimensions.get('window');
 const COLUMN_WIDTH = (width - 44) / 2;
@@ -55,6 +66,8 @@ export default function StoreDashboardScreen({ storeId, ownerId }: DashboardProp
     const [products, setProducts] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
+    const [userName, setUserName] = useState('Seller');
+    const [showComingSoon, setShowComingSoon] = useState(false);
 
     // Operational Form States
     const [isFormSheetVisible, setIsFormSheetVisible] = useState(false);
@@ -96,6 +109,16 @@ export default function StoreDashboardScreen({ storeId, ownerId }: DashboardProp
 
     useEffect(() => {
         if (storeId) fetchStoreInventory();
+
+        let isMounted = true;
+        if (auth && auth().currentUser) {
+            firestore().collection('users').doc(auth().currentUser.uid).get().then((doc: any) => {
+                if (doc.exists && isMounted) {
+                    setUserName(doc.data().user_name || doc.data().display_name || 'Seller');
+                }
+            }).catch((err: any) => console.log(err));
+        }
+        return () => { isMounted = false; };
     }, [storeId]);
 
     const handleOpenEditProduct = (product: any) => {
@@ -208,19 +231,40 @@ export default function StoreDashboardScreen({ storeId, ownerId }: DashboardProp
                 setUploadingMedia(true);
                 const fileExtension = uploadedUrl.split('.').pop() || 'jpg';
                 const fileName = `${storeId}/${Date.now()}.${fileExtension}`;
-                const response = await fetch(uploadedUrl);
-                const blob = await response.blob();
 
-                const { data, error } = await supabase.storage
-                    .from('product-images')
-                    .upload(fileName, blob, { contentType: `image/${fileExtension}`, upsert: true });
+                let fileData: any;
 
-                if (error) throw error;
-                if (data) {
-                    const { data: urlData } = supabase.storage.from('product-images').getPublicUrl(fileName);
-                    uploadedUrl = urlData?.publicUrl || '';
+                try {
+                    if (Platform.OS === 'web') {
+                        // WEB TARGET: Standard fetch works beautifully here
+                        const response = await fetch(uploadedUrl);
+                        fileData = await response.blob();
+                    } else {
+                        // MOBILE TARGETS (iOS/Android): Use the legacy native file system reader
+                        const base64Data = await FileSystem.readAsStringAsync(uploadedUrl, {
+                            encoding: FileSystem.EncodingType.Base64,
+                        });
+                        fileData = decode(base64Data);
+                    }
+
+                    // Upload to Supabase (works identically on all platforms once fileData is ready)
+                    const { data, error } = await supabase.storage
+                        .from('product-images')
+                        .upload(fileName, fileData, {
+                            contentType: `image/${fileExtension}`,
+                            upsert: true
+                        });
+
+                    if (error) throw error;
+                    if (data) {
+                        const { data: urlData } = supabase.storage.from('product-images').getPublicUrl(fileName);
+                        uploadedUrl = urlData?.publicUrl || '';
+                    }
+                } catch (uploadError) {
+                    throw uploadError;
+                } finally {
+                    setUploadingMedia(false);
                 }
-                setUploadingMedia(false);
             }
 
             const priceNum = parseFloat(prodPrice.replace(/[^\d.]/g, '')) || 0;
@@ -292,11 +336,11 @@ export default function StoreDashboardScreen({ storeId, ownerId }: DashboardProp
                 {/* Profile Header Segment */}
                 <View style={styles.topProfileHeaderLayoutBlock}>
                     <View style={styles.headerSalutationTextWrapperColumn}>
-                        <Text style={styles.salutationUserHeadlineLabel}>Hello, Dave Ephrem</Text>
+                        <Text style={styles.salutationUserHeadlineLabel}>Hello, {userName}</Text>
                         <Text style={styles.salutationUserMottoLabelSub}>Grow your business today</Text>
                     </View>
                     <View style={styles.avatarProfileCircleBadge}>
-                        <Text style={styles.avatarInitialsTextValue}>DE</Text>
+                        <Text style={styles.avatarInitialsTextValue}>{userName.substring(0, 2).toUpperCase()}</Text>
                     </View>
                 </View>
 
@@ -309,19 +353,19 @@ export default function StoreDashboardScreen({ storeId, ownerId }: DashboardProp
                             <Text style={styles.actionCardStringLabelValue}>Add Product</Text>
                         </TouchableOpacity>
 
-                        <TouchableOpacity style={styles.actionGridCardTouchableItem} onPress={() => alert('Searching partners...')}>
+                        <TouchableOpacity style={styles.actionGridCardTouchableItem} onPress={() => setShowComingSoon(true)}>
                             <MaterialCommunityIcons name="handshake-outline" size={26} color="#005C8A" style={styles.cardGraphicIconSpacing} />
                             <Text style={styles.actionGridCardTextLabel}>Find Partner</Text>
                         </TouchableOpacity>
                     </View>
 
                     <View style={styles.actionGridRowSegment}>
-                        <TouchableOpacity style={styles.actionGridCardTouchableItem} onPress={() => alert('Searching gigs...')}>
+                        <TouchableOpacity style={styles.actionGridCardTouchableItem} onPress={() => setShowComingSoon(true)}>
                             <Feather name="folder-minus" size={22} color="#005C8A" style={styles.cardGraphicIconSpacing} />
                             <Text style={styles.actionGridCardTextLabel}>Find Gigs</Text>
                         </TouchableOpacity>
 
-                        <TouchableOpacity style={styles.actionGridCardTouchableItem} onPress={() => alert('Display analytic data...')}>
+                        <TouchableOpacity style={styles.actionGridCardTouchableItem} onPress={() => setShowComingSoon(true)}>
                             <Feather name="trending-up" size={22} color="#005C8A" style={styles.cardGraphicIconSpacing} />
                             <Text style={styles.actionGridCardTextLabel}>Analytics</Text>
                         </TouchableOpacity>
@@ -594,40 +638,66 @@ export default function StoreDashboardScreen({ storeId, ownerId }: DashboardProp
                             <Text style={styles.publishSubmissionButtonLabelValueStringText}>Publish Product Listing</Text>
                         </TouchableOpacity>
                     </View>
+
+                    {/* Interactive Category Selector Overlay Portal Inside the Form Modal */}
+                    {isCategoryPickerVisible && (
+                        <TouchableOpacity
+                            style={[StyleSheet.absoluteFill, styles.modalBackdrop, { zIndex: 100 }]}
+                            activeOpacity={1}
+                            onPress={() => setIsCategoryPickerVisible(false)}
+                        >
+                            <SafeAreaView edges={['bottom']} style={[styles.comingSoonSheet, { width: '100%', maxHeight: '70%', padding: 0 }]} onStartShouldSetResponder={() => true} onTouchEnd={(e) => e.stopPropagation()}>
+                                <View style={{ width: '100%', alignItems: 'center', paddingTop: 16 }}>
+                                    <View style={styles.sheetHandle} />
+                                    <Text style={styles.pickerModalHeaderTitleText}>Select Product Category</Text>
+                                </View>
+                                <FlatList
+                                    data={CATEGORY_LIST}
+                                    keyExtractor={(item) => item}
+                                    style={{ width: '100%', paddingHorizontal: 20 }}
+                                    renderItem={({ item }) => (
+                                        <TouchableOpacity
+                                            style={styles.pickerItemRowTouchableHighlight}
+                                            onPress={() => {
+                                                setProdCategory(item);
+                                                setIsCategoryPickerVisible(false);
+                                            }}
+                                        >
+                                            <Text style={styles.pickerItemLabelStringText}>{item}</Text>
+                                        </TouchableOpacity>
+                                    )}
+                                />
+                            </SafeAreaView>
+                        </TouchableOpacity>
+                    )}
                 </KeyboardAvoidingView>
             </Modal>
 
-            {/* Interactive Category Selector Overlay Portal */}
-            <Modal
-                visible={isCategoryPickerVisible}
-                transparent={true}
-                animationType="fade"
-                onRequestClose={() => setIsCategoryPickerVisible(false)}
-            >
-                <TouchableOpacity
-                    style={styles.pickerBackdropDimBlurBackground}
-                    activeOpacity={1}
-                    onPress={() => setIsCategoryPickerVisible(false)}
-                >
-                    <View style={[styles.pickerContainerCardElement, { maxHeight: '60%', width: '85%' }]}>
-                        <Text style={styles.pickerModalHeaderTitleText}>Select Product Category</Text>
-                        <FlatList
-                            data={CATEGORY_LIST}
-                            keyExtractor={(item) => item}
-                            renderItem={({ item }) => (
-                                <TouchableOpacity
-                                    style={styles.pickerItemRowTouchableHighlight}
-                                    onPress={() => {
-                                        setProdCategory(item);
-                                        setIsCategoryPickerVisible(false);
-                                    }}
-                                >
-                                    <Text style={styles.pickerItemLabelStringText}>{item}</Text>
-                                </TouchableOpacity>
-                            )}
-                        />
-                    </View>
-                </TouchableOpacity>
+
+
+            {/* Coming Soon Bottom Sheet */}
+            <Modal visible={showComingSoon} animationType="slide" transparent>
+                <View style={styles.modalBackdrop}>
+                    <SafeAreaView edges={['bottom']} style={styles.comingSoonSheet}>
+                        <View style={styles.sheetHandle} />
+                        <MaterialCommunityIcons name="robot-outline" size={64} color="#005C8A" style={{ alignSelf: 'center', marginBottom: 16 }} />
+                        <Text style={styles.comingSoonTitle}>Coming Soon</Text>
+                        <Text style={styles.comingSoonMessage}>
+                            Dantel will soon help you find the best products in the market with AI sourcing. Stay tuned!
+                        </Text>
+                        <TouchableOpacity style={styles.updateBtn} onPress={() => {
+                            const url = Platform.OS === 'ios'
+                                ? 'https://apps.apple.com/us/app/dantel/id6499196586'
+                                : 'https://play.google.com/store/apps/details?id=com.filenber.Pulto&hl=en';
+                            Linking.openURL(url);
+                        }}>
+                            <Text style={styles.updateBtnText}>Check Update</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity style={styles.closeBtn} onPress={() => setShowComingSoon(false)}>
+                            <Text style={styles.closeBtnText}>Close</Text>
+                        </TouchableOpacity>
+                    </SafeAreaView>
+                </View>
             </Modal>
         </View>
     );
@@ -738,5 +808,14 @@ const styles = StyleSheet.create({
     pickerItemLabelStringText: {
         fontSize: 16,
         color: '#334155',
-    }
+    },
+    modalBackdrop: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.4)', justifyContent: 'flex-end' },
+    comingSoonSheet: { backgroundColor: '#FFFFFF', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 24, alignItems: 'center' },
+    sheetHandle: { width: 40, height: 4, borderRadius: 2, backgroundColor: '#CBD5E1', alignSelf: 'center', marginBottom: 24 },
+    comingSoonTitle: { fontSize: 20, fontWeight: '800', color: '#0F172A', marginBottom: 12 },
+    comingSoonMessage: { fontSize: 14, color: '#64748B', textAlign: 'center', marginBottom: 24, lineHeight: 22 },
+    updateBtn: { width: '100%', backgroundColor: '#005C8A', paddingVertical: 14, borderRadius: 12, alignItems: 'center', marginBottom: 12 },
+    updateBtnText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
+    closeBtn: { width: '100%', backgroundColor: '#F1F5F9', paddingVertical: 14, borderRadius: 12, alignItems: 'center' },
+    closeBtnText: { color: '#0F172A', fontSize: 16, fontWeight: '600' }
 });

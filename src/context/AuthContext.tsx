@@ -3,13 +3,35 @@ import * as WebBrowser from 'expo-web-browser';
 import { createContext, ReactNode, useContext, useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 
+import { initializeApp, getApps, getApp } from 'firebase/app';
+import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut as firebaseSignOut } from 'firebase/auth';
+
 // ⚡ Only import native Firebase on native platforms
 let auth: any = null;
 let GoogleSignin: any = null;
 let isSuccessResponse: any = null;
 let AppleAuthentication: any = null;
 
-if (Platform.OS !== 'web') {
+const firebaseConfig = {
+  apiKey: "AIzaSyAB1_Zxg6-9CffKS4rE31wYHZqXmteXwNg",
+  appId: "1:733904599357:web:d4f01165371a1651f7ed54",
+  projectId: "adey-dc43b",
+  databaseURL: "https://adey-dc43b.firebaseio.com",
+  authDomain: "adey-dc43b.firebaseapp.com",
+  storageBucket: "adey-dc43b.appspot.com",
+  messagingSenderId: "733904599357",
+};
+
+let webAuth: any = null;
+
+if (Platform.OS === 'web') {
+  try {
+    const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
+    webAuth = getAuth(app);
+  } catch (err) {
+    console.error("Web Firebase initialization error:", err);
+  }
+} else {
   auth = require('@react-native-firebase/auth').default;
   const googleSignin = require('@react-native-google-signin/google-signin');
   GoogleSignin = googleSignin.GoogleSignin;
@@ -19,7 +41,7 @@ if (Platform.OS !== 'web') {
   // Initialize Google Sign-In
   GoogleSignin.configure({
     webClientId: '733904599357-aq8m8ahbik8co433nv9a3pe71fbu9s8f.apps.googleusercontent.com', // Replace with your actual Web Client ID
-    iosClientId: '733904599357-aq8m8ahbik8co433nv9a3pe71fbu9s8f.apps.googleusercontent.com', // Replace with your actual iOS Client ID
+    iosClientId: '733904599357-7ga4s8vv0fr2kaqqvfand8v2h69otnr6.apps.googleusercontent.com', // Replace with your actual iOS Client ID
   });
 }
 
@@ -46,35 +68,48 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // 🔄 Listen to native Firebase auth state updates (native only)
   useEffect(() => {
-    if (Platform.OS === 'web' || !auth) {
-      // On web: no Firebase auth, treat as not signed in
-      setLoading(false);
-      return;
+    if (Platform.OS === 'web') {
+      if (!webAuth) {
+        setLoading(false);
+        return;
+      }
+      const unsubscribe = onAuthStateChanged(webAuth, (firebaseUser) => {
+        setUser(firebaseUser);
+        setIsSignedIn(!!firebaseUser);
+        setLoading(false);
+      });
+      return unsubscribe;
+    } else {
+      if (!auth) {
+        setLoading(false);
+        return;
+      }
+      const unsubscribe = auth().onAuthStateChanged((firebaseUser: any) => {
+        setUser(firebaseUser);
+        setIsSignedIn(!!firebaseUser);
+        setLoading(false);
+      });
+      return unsubscribe;
     }
-
-    const unsubscribe = auth().onAuthStateChanged((firebaseUser: any) => {
-      setUser(firebaseUser);
-      setIsSignedIn(!!firebaseUser);
-      setLoading(false);
-    });
-
-    return unsubscribe;
   }, []);
 
-  // 1. Native Email & Password Sign In
+  // 1. Native & Web Email & Password Sign In
   const signIn = async (email?: string, password?: string) => {
     if (!email || !password) return;
-    if (Platform.OS === 'web' || !auth) {
-      console.warn('Email sign-in is not supported on web in this build.');
-      return;
-    }
     setLoading(true);
     try {
-      await auth().signInWithEmailAndPassword(email, password);
+      if (Platform.OS === 'web') {
+        if (!webAuth) throw new Error("Web Firebase Auth not initialized");
+        await signInWithEmailAndPassword(webAuth, email, password);
+      } else {
+        if (!auth) throw new Error("Native Firebase Auth not initialized");
+        await auth().signInWithEmailAndPassword(email, password);
+      }
     } catch (error: any) {
-      console.error('Native login failed:', error);
-      setLoading(false);
+      console.error('Login failed:', error);
       throw error;
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -143,7 +178,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setLoading(true);
     try {
       console.log('Redirecting to Telegram...');
-      const telegramAuthUrl = 'https://t.me/your_auth_bot?start=login';
+      const telegramAuthUrl = 'https://t.me/dantel_offical_bot?start=login';
       const supported = await Linking.canOpenURL(telegramAuthUrl);
       if (supported) {
         await Linking.openURL(telegramAuthUrl);
@@ -159,15 +194,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signOut = async () => {
-    if (Platform.OS === 'web' || !auth) {
-      setUser(null);
-      setIsSignedIn(false);
-      return;
-    }
     try {
-      await auth().signOut();
+      if (Platform.OS === 'web') {
+        if (webAuth) await firebaseSignOut(webAuth);
+      } else {
+        if (auth) await auth().signOut();
+      }
     } catch (error) {
       console.error('Logout error:', error);
+    } finally {
+      setUser(null);
+      setIsSignedIn(false);
     }
   };
 

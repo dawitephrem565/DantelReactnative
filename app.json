@@ -10,27 +10,34 @@
     "ios": {
       "icon": "./assets/images/ios_app_icon_production/screen.png",
       "bundleIdentifier": "com.filenber.Pulto",
-      "buildNumber": "219",
+      "buildNumber": "227",
       "supportsTablet": true,
       "deploymentTarget": "16.4",
       "googleServicesFile": "./GoogleService-Info.plist",
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSPhotoLibraryUsageDescription": "Allow Dantel to access your photos to share and save product images.",
+        "NSPhotoLibraryAddUsageDescription": "Allow Dantel to save product images directly to your gallery.",
+        "CFBundleURLTypes": [
+          {
+            "CFBundleURLSchemes": [
+              "com.googleusercontent.apps.733904599357-7ga4s8vv0fr2kaqqvfand8v2h69otnr6"
+            ]
+          }
+        ]
       }
     },
     "android": {
       "package": "com.filenber.Pulto",
       "googleServicesFile": "./google-services.json",
-      "versionCode": 219,
+      "versionCode": 227,
       "adaptiveIcon": {
         "backgroundColor": "#005c8f",
         "foregroundImage": "./assets/images/android_adaptive_foreground_production/screen.png"
       },
       "predictiveBackGestureEnabled": false,
       "permissions": [
-        "com.google.android.gms.permission.AD_ID",
-        "android.permission.READ_EXTERNAL_STORAGE",
-        "android.permission.WRITE_EXTERNAL_STORAGE"
+        "com.google.android.gms.permission.AD_ID"
       ]
     },
     "web": {
@@ -43,10 +50,8 @@
         "expo-splash-screen",
         {
           "backgroundColor": "#f4f7f9",
-          "android": {
-            "image": "./assets/images/ios_app_icon_production/screen.png",
-            "imageWidth": 76
-          }
+          "image": "./assets/images/ios_app_icon_production/screen.png",
+          "imageWidth": 100
         }
       ],
       [
@@ -72,13 +77,14 @@
         "expo-media-library",
         {
           "photosPermission": "Allow Dantel to access your photos to save product images.",
-          "savePhotosPermission": "Allow Dantel to save photos."
+          "savePhotosPermission": "Allow Dantel to save photos.",
+          "isGranteeWithWritePerms": true
         }
       ]
     ],
     "experiments": {
       "typedRoutes": true,
-      "reactCompiler": true
+      "reactCompiler": false
     },
     "extra": {
       "router": {},
