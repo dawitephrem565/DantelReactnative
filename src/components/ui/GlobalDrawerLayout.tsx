@@ -16,7 +16,7 @@ import {
     View
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Circle, Path } from 'react-native-svg';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const DRAWER_WIDTH = SCREEN_WIDTH * 0.82 > 340 ? 340 : SCREEN_WIDTH * 0.82;
@@ -35,7 +35,7 @@ const ChevronRight = () => (
 );
 
 const DrawerMenuIcon = ({ name, isHighLighted = false }: { name: string; isHighLighted?: boolean }) => {
-    const iconStrokeColor = isHighLighted ? '#005C8A' : '#64748B';
+    const iconStrokeColor = isHighLighted ? '#155EEF' : '#64748B';
 
     return (
         <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
@@ -47,12 +47,29 @@ const DrawerMenuIcon = ({ name, isHighLighted = false }: { name: string; isHighL
                         return <Path d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z" stroke={iconStrokeColor} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />;
                     case 'challenges':
                         return <Path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" stroke={iconStrokeColor} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />;
+                    case 'challenge_friend':
+                        return (
+                            <>
+                                <Path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" stroke={iconStrokeColor} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                                <Circle cx="9" cy="7" r="4" stroke={iconStrokeColor} strokeWidth="2" strokeLinecap="round" />
+                                <Path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" stroke={iconStrokeColor} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                            </>
+                        );
                     case 'gigs':
                         return <Path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z" stroke={iconStrokeColor} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />;
+                    case 'transactions':
+                        return <Path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2M9 14l2 2 4-4" stroke={iconStrokeColor} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />;
                     case 'affiliate':
                         return <Path d="M18 8a3 3 0 100-6 3 3 0 000 6zm-12 12a3 3 0 100-6 3 3 0 000 6zm12 0a3 3 0 100-6 3 3 0 000 6zM6 15l6-3.5M12 11.5l6 3.5" stroke={iconStrokeColor} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />;
                     case 'history':
                         return <Path d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" stroke={iconStrokeColor} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />;
+                    case 'profile':
+                        return (
+                            <>
+                                <Path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2" stroke={iconStrokeColor} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                                <Circle cx="12" cy="7" r="4" stroke={iconStrokeColor} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                            </>
+                        );
                     case 'settings':
                         return (
                             <>
@@ -71,6 +88,8 @@ const DrawerMenuIcon = ({ name, isHighLighted = false }: { name: string; isHighL
                         return (
                             <Path d="M12 22C17.5228 22 22 17.5228 22 12C22 6.47715 17.5228 2 12 2C6.47715 2 2 6.47715 2 12C2 17.5228 6.47715 22 12 22ZM2 12H22M12 2C14.5013 4.73835 15.9228 8.29203 16 12C15.9228 15.708 14.5013 19.2616 12 22C9.49872 19.2616 8.07725 15.708 8 12C8.07725 8.29203 9.49872 4.73835 12 2Z" stroke={iconStrokeColor} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                         );
+                    case 'tag':
+                        return <Path d="M20.59 13.41l-7.17 7.17a2 2 0 01-2.83 0L2 12V2h10l8.59 8.59a2 2 0 010 2.82zM7 7h.01" stroke={iconStrokeColor} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />;
                     case 'signout':
                         return <Path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9" stroke="#DC2626" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />;
                     default:
@@ -152,12 +171,24 @@ export default function GlobalDrawerLayout({
             setIsLanguageModalVisible(true);
         } else if (key === 'find_services') {
             WebBrowser.openBrowserAsync('https://www.dantel.org');
-        } else if (key === 'settings') {
+        } else if (key === 'settings' || key === 'profile') {
             router.push('/network');
         } else if (key === 'order_history') {
             router.push('/order-history');
+        } else if (key === 'price_requests') {
+            router.push('/price-requests' as never);
         } else if (key === 'challenges') {
             router.push('/challenge');
+        } else if (key === 'challenge_friend') {
+            router.push('/challenge-friend');
+        } else if (key === 'transactions') {
+            router.push('/transactions');
+        } else if (key === 'sell') {
+            router.push('/sell');
+        } else if (key === 'bulk') {
+            router.push('/explore');
+        } else if (key === 'goal') {
+            router.push('/goal-challenge');
         } else {
             if (onActionSelect) onActionSelect(key);
         }
@@ -211,20 +242,28 @@ export default function GlobalDrawerLayout({
                                     <ChevronRight />
                                 </TouchableOpacity>
 
-                                <TouchableOpacity style={styles.actionRowLineItem} onPress={() => handleItemPress('find_services')}>
-                                    <DrawerMenuIcon name="services" />
-                                    <Text style={styles.actionRowLabelText}>{t('find_services')}</Text>
-                                    <ChevronRight />
-                                </TouchableOpacity>
-
+                                {/* Hidden: Challenge and Friend features
                                 <TouchableOpacity style={[styles.actionRowLineItem, styles.highlightedCardBlockRow]} onPress={() => handleItemPress('challenges')}>
                                     <DrawerMenuIcon name="challenges" isHighLighted={true} />
                                     <Text style={[styles.actionRowLabelText, styles.highlightedLabelTextWeight]}>{t('challenges')}</Text>
                                 </TouchableOpacity>
 
-                                <TouchableOpacity style={styles.actionRowLineItem} onPress={() => handleItemPress('find_gig')}>
+                                <TouchableOpacity style={styles.actionRowLineItem} onPress={() => handleItemPress('challenge_friend')}>
+                                    <DrawerMenuIcon name="challenge_friend" />
+                                    <Text style={styles.actionRowLabelText}>{t('challenge_a_friend')}</Text>
+                                    <ChevronRight />
+                                </TouchableOpacity>
+                                */}
+
+                                <TouchableOpacity style={styles.actionRowLineItem} onPress={() => handleItemPress('sell')}>
+                                    <DrawerMenuIcon name="tag" />
+                                    <Text style={styles.actionRowLabelText}>Sell my products</Text>
+                                    <ChevronRight />
+                                </TouchableOpacity>
+
+                                <TouchableOpacity style={styles.actionRowLineItem} onPress={() => handleItemPress('bulk')}>
                                     <DrawerMenuIcon name="gigs" />
-                                    <Text style={styles.actionRowLabelText}>{t('find_gig')}</Text>
+                                    <Text style={styles.actionRowLabelText}>Bulk Orders</Text>
                                     <ChevronRight />
                                 </TouchableOpacity>
 
@@ -240,11 +279,17 @@ export default function GlobalDrawerLayout({
                                     <ChevronRight />
                                 </TouchableOpacity>
 
+                                <TouchableOpacity style={styles.actionRowLineItem} onPress={() => handleItemPress('price_requests')}>
+                                    <DrawerMenuIcon name="tag" />
+                                    <Text style={styles.actionRowLabelText}>Price requests</Text>
+                                    <ChevronRight />
+                                </TouchableOpacity>
+
                                 <View style={styles.horizontalDividerLineBreak} />
 
-                                <TouchableOpacity style={styles.actionRowLineItem} onPress={() => handleItemPress('settings')}>
-                                    <DrawerMenuIcon name="settings" />
-                                    <Text style={styles.actionRowLabelText}>{t('settings')}</Text>
+                                <TouchableOpacity style={styles.actionRowLineItem} onPress={() => handleItemPress('profile')}>
+                                    <DrawerMenuIcon name="profile" />
+                                    <Text style={styles.actionRowLabelText}>{t('profile')}</Text>
                                     <ChevronRight />
                                 </TouchableOpacity>
 
@@ -356,7 +401,7 @@ const styles = StyleSheet.create({
         elevation: 16
     },
     topProfileHeaderBlock: {
-        backgroundColor: '#0A2540',
+        backgroundColor: '#0B1220',
         paddingHorizontal: 24,
         paddingTop: 24,
         paddingBottom: 28
@@ -376,7 +421,7 @@ const styles = StyleSheet.create({
         alignItems: 'center'
     },
     avatarInitialsText: {
-        color: '#0A2540',
+        color: '#0B1220',
         fontSize: 18,
         fontWeight: '800',
         letterSpacing: 0.5
@@ -416,7 +461,7 @@ const styles = StyleSheet.create({
         marginLeft: 14
     },
     highlightedCardBlockRow: { backgroundColor: '#F1F5F9' },
-    highlightedLabelTextWeight: { color: '#005C8A', fontWeight: '700' },
+    highlightedLabelTextWeight: { color: '#155EEF', fontWeight: '700' },
     horizontalDividerLineBreak: {
         height: 1,
         backgroundColor: '#E2E8F0',
@@ -439,7 +484,7 @@ const styles = StyleSheet.create({
     proCardHeadingTitleText: {
         fontSize: 16,
         fontWeight: '700',
-        color: '#0A2540',
+        color: '#0B1220',
         marginTop: 4,
         marginBottom: 2
     },
@@ -452,7 +497,7 @@ const styles = StyleSheet.create({
     upgradeInteractiveButtonTrigger: {
         height: 44,
         borderRadius: 10,
-        backgroundColor: '#005C8A',
+        backgroundColor: '#155EEF',
         justifyContent: 'center',
         alignItems: 'center'
     },
@@ -488,10 +533,10 @@ const styles = StyleSheet.create({
     bottomSheetDragHandleNotch: { width: 40, height: 5, borderRadius: 2.5, backgroundColor: '#E2E8F0', marginBottom: 24 },
     comingSoonHeadingText: { fontSize: 18, fontWeight: '700', textAlign: 'center', marginBottom: 12, color: '#0F172A' },
     comingSoonDescriptionPara: { fontSize: 14, textAlign: 'center', lineHeight: 20, paddingHorizontal: 16, marginBottom: 24, color: '#64748B' },
-    bottomSheetCloseActionButton: { width: '100%', height: 48, borderRadius: 12, justifyContent: 'center', alignItems: 'center', backgroundColor: '#005C8A', marginTop: 10 },
+    bottomSheetCloseActionButton: { width: '100%', height: 48, borderRadius: 12, justifyContent: 'center', alignItems: 'center', backgroundColor: '#155EEF', marginTop: 10 },
     closeButtonLabelTextText: { fontSize: 14, fontWeight: '700', color: '#FFFFFF' },
     langOptionBtn: { width: '100%', height: 48, borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0', justifyContent: 'center', alignItems: 'center', marginBottom: 12 },
-    langOptionSelected: { backgroundColor: '#F1F5F9', borderColor: '#005C8A' },
+    langOptionSelected: { backgroundColor: '#F1F5F9', borderColor: '#155EEF' },
     langOptionText: { fontSize: 14, fontWeight: '600', color: '#334155' },
-    langTextSelected: { color: '#005C8A', fontWeight: '800' }
+    langTextSelected: { color: '#155EEF', fontWeight: '800' }
 });

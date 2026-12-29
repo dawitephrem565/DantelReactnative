@@ -1,12 +1,21 @@
+import OnboardingModal from '@/components/ui/OnboardingModal';
+import CreateRequestModal from '@/components/screens/find-this-for-me/CreateRequestModal';
+import { RoleSegmented } from '@/components/ui/RoleSegmented';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { router } from 'expo-router';
 import {
-  ClockIcon,
   FilterIcon,
   SearchIcon
 } from '@/components/ui/icons';
+import { generateLeaderboard, getActiveResellerCount, getDateString, LeaderboardEntry } from '@/utils/leaderboard';
 import { Spacing } from '@/constants/theme';
+import { useAuth } from '@/context/AuthContext';
 import { useLanguage } from '@/context/LanguageContext';
 import { Product, useNavigation } from '@/context/NavigationContext';
 import { useTheme } from '@/hooks/use-theme';
+import { useDantel } from '@/theme/useDantel';
+import { commerceApi } from '@/lib/commerceApi';
+import { PHONE_CACHE_KEY, phonePromptSeenKey } from '@/lib/authGate';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -14,6 +23,7 @@ import {
   Dimensions,
   FlatList,
   Image,
+  Keyboard,
   KeyboardAvoidingView,
   Linking,
   Modal,
@@ -27,6 +37,7 @@ import {
   TouchableWithoutFeedback,
   View
 } from 'react-native';
+import LottieView from 'lottie-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -35,47 +46,56 @@ import NetInfo from '@react-native-community/netinfo';
 import { Platform as RNPlatform } from 'react-native';
 let auth: any = null;
 let firestore: any = null;
+let messaging: any = null;
+let crashlytics: any = null;
 if (RNPlatform.OS !== 'web') {
-  auth = require('@react-native-firebase/auth').default;
-  firestore = require('@react-native-firebase/firestore').default;
+  try { auth = require('@react-native-firebase/auth').default; } catch {}
+  try { firestore = require('@react-native-firebase/firestore').default; } catch {}
+  try {
+    messaging = require('@react-native-firebase/messaging').default;
+  } catch (e) {}
+  try { crashlytics = require('@react-native-firebase/crashlytics').default; } catch {}
 }
 
 const API_BASE = 'https://dantel.org/mobileapi/newproductapi';
 const PAGE_LIMIT = 10;
 const CACHE_KEY = '@dantel_products_cache';
-const PHONE_CACHE_KEY = '@user_phone_number';
+const ONBOARDING_KEY = '@dantel_has_seen_onboarding';
 
 const CATEGORIES = [
-  { id: '1', name: 'New Arrival', value: '' },
-  { id: '2', name: 'Electronics', value: 'Electronics' },
-  { id: '3', name: 'Fashion', value: 'Fashion' },
-  { id: '4', name: 'Home & Kitchen', value: 'Home and Kitchen' },
-  { id: '5', name: 'Beauty and Personal Care', value: 'Beauty and Personal Care' },
-  { id: '6', name: 'Sport and outdoors', value: 'Sport and outdoors' },
-  { id: '7', name: 'Health and Wellness', value: 'Health and Wellness' },
-  { id: '8', name: 'Toys and Games', value: 'Toys and Games' },
-  { id: '9', name: 'Automotive', value: 'Automotive' },
-  { id: '10', name: 'Luxury Goods', value: 'Luxury Goods' },
-  { id: '11', name: 'Baby & Kids', value: 'Baby & Kids' },
-  { id: '12', name: 'Sports & Outdoors ', value: 'Sports & Outdoors ' },
-  { id: '13', name: 'Jewelry & Watches', value: 'Jewelry & Watches' },
-
-
+  { id: '1', name: 'New Arrival', value: '', emoji: '✨' },
+  { id: '2', name: 'Electronics', value: 'Electronics', emoji: '📱' },
+  { id: '3', name: 'Fashion', value: 'Fashion', emoji: '👕' },
+  { id: '4', name: 'Home & Kitchen', value: 'Home and Kitchen', emoji: '🏠' },
+  { id: '5', name: 'Beauty & Care', value: 'Beauty and Personal Care', emoji: '💄' },
+  { id: '6', name: 'Sports', value: 'Sport and outdoors', emoji: '⚽' },
+  { id: '7', name: 'Health', value: 'Health and Wellness', emoji: '💊' },
+  { id: '8', name: 'Toys & Games', value: 'Toys and Games', emoji: '🎮' },
+  { id: '9', name: 'Automotive', value: 'Automotive', emoji: '🚗' },
+  { id: '10', name: 'Luxury', value: 'Luxury Goods', emoji: '💎' },
+  { id: '11', name: 'Baby & Kids', value: 'Baby & Kids', emoji: '👶' },
+  { id: '12', name: 'Jewelry', value: 'Jewelry & Watches', emoji: '⌚' },
 ];
+
+const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
+const HORIZONTAL_PADDING = 16;
+const GAP = 12;
+const cardWidth = (SCREEN_WIDTH - (HORIZONTAL_PADDING * 2) - GAP) / 2;
 
 export default function HomeScreen() {
   const { navigateTo } = useNavigation();
-  const theme = useTheme() as any;
+  const theme = (useDantel() as any).c as any;
   const { t } = useLanguage();
+  const { user, isSignedIn } = useAuth();
+  const userId: string | undefined = user?.uid || user?.id;
 
   const [products, setProducts] = useState<Product[]>([]);
   const [categories] = useState(CATEGORIES);
-
   const [activeCatId, setActiveCatId] = useState<string>('1');
   const [selectedCategoryParam, setSelectedCategoryParam] = useState<string>('');
   const [localSearchText, setLocalSearchText] = useState('');
   const [isBottomSheetVisible, setIsBottomSheetVisible] = useState(false);
-  const [timeLeft, setTimeLeft] = useState({ hours: 4, minutes: 21, seconds: 51 });
+  const [isRequestModalVisible, setIsRequestModalVisible] = useState(false);
   const [page, setPage] = useState(0);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -85,9 +105,64 @@ export default function HomeScreen() {
   const [isPhoneModalVisible, setIsPhoneModalVisible] = useState(false);
   const [phoneNumberInput, setPhoneNumberInput] = useState('');
   const [isSavingPhone, setIsSavingPhone] = useState(false);
+  const [phoneError, setPhoneError] = useState<string | null>(null);
+  const [isLeaderboardVisible, setIsLeaderboardVisible] = useState(false);
+  const [displayedPhoneIndex, setDisplayedPhoneIndex] = useState(0);
+  const [displayedCount, setDisplayedCount] = useState(0);
+  const [isOnboardingVisible, setIsOnboardingVisible] = useState(false);
+  const [leaderboardData, setLeaderboardData] = useState<LeaderboardEntry[]>([]);
+  const [todayDate, setTodayDate] = useState('');
 
   const isFetching = useRef(false);
   const shimmerAnim = useRef(new Animated.Value(0.3)).current;
+  const countAnim = useRef(new Animated.Value(0)).current;
+  const phoneFadeAnim = useRef(new Animated.Value(1)).current;
+  const phoneSlideAnim = useRef(new Animated.Value(0)).current;
+  const lbRefreshInterval = useRef<any>(null);
+
+  const refreshLeaderboard = useCallback(() => {
+    const entries = generateLeaderboard();
+    setLeaderboardData(entries);
+    setTodayDate(getDateString());
+    const target = getActiveResellerCount();
+    countAnim.setValue(0);
+    Animated.timing(countAnim, {
+      toValue: target,
+      duration: 2000,
+      useNativeDriver: false,
+    }).start();
+    const listener = countAnim.addListener(({ value }) => {
+      setDisplayedCount(Math.floor(value));
+    });
+    return () => countAnim.removeListener(listener);
+  }, [countAnim]);
+
+  useEffect(() => {
+    const cleanup = refreshLeaderboard();
+    lbRefreshInterval.current = setInterval(refreshLeaderboard, 30000);
+    return () => {
+      if (typeof cleanup === 'function') cleanup();
+      clearInterval(lbRefreshInterval.current);
+    };
+  }, [refreshLeaderboard]);
+
+  useEffect(() => {
+    if (leaderboardData.length === 0) return;
+    const interval = setInterval(() => {
+      Animated.sequence([
+        Animated.timing(phoneFadeAnim, { toValue: 0, duration: 200, useNativeDriver: true }),
+        Animated.timing(phoneSlideAnim, { toValue: -10, duration: 200, useNativeDriver: true }),
+      ]).start(() => {
+        setDisplayedPhoneIndex((prev) => (prev + 1) % leaderboardData.length);
+        phoneSlideAnim.setValue(10);
+        Animated.parallel([
+          Animated.timing(phoneFadeAnim, { toValue: 1, duration: 300, useNativeDriver: true }),
+          Animated.timing(phoneSlideAnim, { toValue: 0, duration: 300, useNativeDriver: true }),
+        ]).start();
+      });
+    }, 3000);
+    return () => clearInterval(interval);
+  }, [leaderboardData.length]);
 
   useEffect(() => {
     if (loading) {
@@ -100,95 +175,195 @@ export default function HomeScreen() {
     }
   }, [loading]);
 
+  const shimmerStyle = {
+    opacity: shimmerAnim,
+    backgroundColor: theme?.surfaceContainerHighest || '#e2e2e5',
+  };
+
+  const shimmerImageStyle = {
+    opacity: shimmerAnim,
+    backgroundColor: theme?.surfaceContainerHigh || '#e8e8ea',
+  };
+
   const RenderSkeletonGrid = () => (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 12, justifyContent: 'space-between', paddingTop: 20 }}>
-      {[1, 2, 3, 4].map((key) => (
-        <Animated.View
-          key={key}
-          style={[
-            styles.productCard,
-            { opacity: shimmerAnim, backgroundColor: '#E2E8F0', borderColor: '#E2E8F0', height: 220, width: '48%', marginBottom: 12 }
-          ]}
-        />
-      ))}
+    <View style={{ paddingTop: 12, paddingHorizontal: HORIZONTAL_PADDING }}>
+      {/* Search bar skeleton */}
+      <Animated.View style={[styles.skeletonCard, { width: '100%', height: 48, borderRadius: 14, marginBottom: 16 }, shimmerStyle]} />
+      {/* Category pills skeleton */}
+      <View style={{ flexDirection: 'row', gap: 8, marginBottom: 16 }}>
+        {[1, 2, 3, 4].map((key) => (
+          <Animated.View key={key} style={[{ height: 38, borderRadius: 20, width: 80 }, shimmerStyle]} />
+        ))}
+      </View>
+      {/* Banner skeleton */}
+      <Animated.View style={[styles.skeletonCard, { width: '100%', height: 100, borderRadius: 16, marginBottom: 16 }, shimmerStyle]} />
+      {/* Section header skeleton */}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+        <Animated.View style={[{ width: 3, height: 20, borderRadius: 2 }, shimmerStyle]} />
+        <Animated.View style={[{ width: 120, height: 18, borderRadius: 4 }, shimmerStyle]} />
+      </View>
+      {/* Product grid skeleton - row 1 */}
+      <View style={{ flexDirection: 'row', gap: GAP, marginBottom: GAP }}>
+        {[1, 2].map((key) => (
+          <View key={key} style={[styles.skeletonCard, { overflow: 'hidden' }]}>
+            <Animated.View style={[{ width: '100%', height: 140, borderRadius: 0 }, shimmerImageStyle]} />
+            <View style={{ padding: 10 }}>
+              <Animated.View style={[{ width: '40%', height: 10, borderRadius: 3, marginBottom: 6 }, shimmerStyle]} />
+              <Animated.View style={[{ width: '80%', height: 12, borderRadius: 3, marginBottom: 6 }, shimmerStyle]} />
+              <Animated.View style={[{ width: '30%', height: 14, borderRadius: 3 }, shimmerStyle]} />
+            </View>
+          </View>
+        ))}
+      </View>
+      {/* Product grid skeleton - row 2 */}
+      <View style={{ flexDirection: 'row', gap: GAP }}>
+        {[3, 4].map((key) => (
+          <View key={key} style={[styles.skeletonCard, { overflow: 'hidden' }]}>
+            <Animated.View style={[{ width: '100%', height: 140, borderRadius: 0 }, shimmerImageStyle]} />
+            <View style={{ padding: 10 }}>
+              <Animated.View style={[{ width: '40%', height: 10, borderRadius: 3, marginBottom: 6 }, shimmerStyle]} />
+              <Animated.View style={[{ width: '80%', height: 12, borderRadius: 3, marginBottom: 6 }, shimmerStyle]} />
+              <Animated.View style={[{ width: '30%', height: 14, borderRadius: 3 }, shimmerStyle]} />
+            </View>
+          </View>
+        ))}
+      </View>
     </View>
   );
 
   const handleOpenFlashSaleRedirect = async () => {
-    const targetUrl = 'https://www.dantel.org';
+    console.log('[FlashSale] Card clicked — sending to Crashlytics before redirect');
+    console.log('[FlashSale] Timestamp:', new Date().toISOString());
+    console.log('[FlashSale] Screen: home | Action: flash_sale');
+
+    if (crashlytics) {
+      try {
+        crashlytics().log('Flash Sale clicked from home screen');
+        crashlytics().setAttributes({ screen: 'home', action: 'flash_sale', timestamp: new Date().toISOString() });
+        crashlytics().recordError(new Error('TEST CRASH: Flash Sale button pressed'));
+        await crashlytics().sendUnsentReports();
+        console.log('[FlashSale] Crash report sent to Crashlytics');
+      } catch (e: any) {
+        console.error('[FlashSale] Crashlytics error:', e?.message);
+      }
+    } else {
+      console.log('[FlashSale] Crashlytics not available (web mode) — skipped');
+    }
+
+    const targetUrl = 'https://www.dantel.org/flashsales';
+    console.log('[FlashSale] Redirecting to:', targetUrl);
     try {
       const isSupported = await Linking.canOpenURL(targetUrl);
       if (isSupported) {
         await Linking.openURL(targetUrl);
       } else {
-        console.warn("Target redirect address mapping unreachable: " + targetUrl);
+        console.warn("[FlashSale] Cannot open URL:", targetUrl);
       }
     } catch (error) {
-      console.error("Failed to parse navigation routing intent context:", error);
+      console.error("[FlashSale] Redirect failed:", error);
     }
   };
 
   useEffect(() => {
     let isMounted = true;
 
-    const checkUserProfilePhone = async () => {
+    const initializeMessaging = async () => {
+      if (!messaging || !auth || !auth().currentUser) return;
       try {
-        const cachedPhone = await AsyncStorage.getItem(PHONE_CACHE_KEY);
-        if (cachedPhone || !isMounted) return;
-
-        const currentUser = auth().currentUser;
-        if (currentUser) {
-          const userSnapshot = await firestore()
-            .collection('users')
-            .doc(currentUser.uid)
-            .get();
-
-          if (!isMounted) return;
-
-          if (userSnapshot.exists()) {
-            const userData = userSnapshot.data();
-            if (userData?.phone_number) {
-              await AsyncStorage.setItem(PHONE_CACHE_KEY, userData.phone_number);
-              return;
-            }
-          }
-          setIsPhoneModalVisible(true);
+        const hasPermission = await messaging().hasPermission();
+        if (hasPermission !== messaging.AuthorizationStatus.AUTHORIZED && hasPermission !== messaging.AuthorizationStatus.PROVISIONAL) {
+            await messaging().requestPermission();
         }
+        const token = await messaging().getToken();
+        if (token && isMounted) {
+           await firestore().collection('Users').doc(auth().currentUser.uid).set({
+               fcm_token: token,
+           }, { merge: true });
+        }
+        await messaging().subscribeToTopic('all_users');
       } catch (err) {
-        console.error('Error validating profile metadata state:', err);
+         console.error('FCM Error:', err);
       }
     };
 
-    checkUserProfilePhone();
-    return () => {
-      isMounted = false;
-    };
+    initializeMessaging();
+    return () => { isMounted = false; };
   }, []);
 
-  const handleSavePhoneNumber = async () => {
-    if (!phoneNumberInput.trim() || phoneNumberInput.length < 9) {
+  // The server profile is the source of truth for the phone number. A local
+  // cache only suppresses the prompt once we know the server has it.
+  useEffect(() => {
+    let isMounted = true;
+    if (!isSignedIn || !userId) {
+      setIsPhoneModalVisible(false);
       return;
     }
 
-    setIsSavingPhone(true);
-    try {
-      const currentUser = auth().currentUser;
-      const formattedPhone = `+251${phoneNumberInput.trim().replace(/^0/, '')}`;
-
-      if (currentUser) {
-        await firestore()
-          .collection('users')
-          .doc(currentUser.uid)
-          .set({
-            phone_number: formattedPhone,
-            updatedAt: firestore.FieldValue.serverTimestamp()
-          }, { merge: true });
+    const checkProfilePhone = async () => {
+      try {
+        const cachedPhone = await AsyncStorage.getItem(PHONE_CACHE_KEY);
+        if (cachedPhone || !isMounted) return;
+        const promptSeenKey = phonePromptSeenKey(userId);
+        if (await AsyncStorage.getItem(promptSeenKey)) return;
+        const me = await commerceApi.post<{ phone?: string | null }>('profile/me', {});
+        if (!isMounted) return;
+        if (me?.phone) {
+          await AsyncStorage.setItem(PHONE_CACHE_KEY, me.phone);
+          return;
+        }
+        setIsPhoneModalVisible(true);
+      } catch (err) {
+        console.error('Error checking profile phone:', err);
       }
+    };
 
-      await AsyncStorage.setItem(PHONE_CACHE_KEY, formattedPhone);
+    checkProfilePhone();
+    return () => { isMounted = false; };
+  }, [isSignedIn, userId]);
+
+  useEffect(() => {
+    AsyncStorage.getItem(ONBOARDING_KEY).then((val) => {
+      if (!val) setIsOnboardingVisible(true);
+    });
+  }, []);
+
+  const handleOnboardingComplete = async () => {
+    await AsyncStorage.setItem(ONBOARDING_KEY, 'true');
+    setIsOnboardingVisible(false);
+  };
+
+  const dismissPhonePrompt = async () => {
+    setIsPhoneModalVisible(false);
+    setPhoneError(null);
+    try {
+      if (userId) await AsyncStorage.setItem(phonePromptSeenKey(userId), 'true');
+    } catch {}
+  };
+
+  const handleSavePhoneNumber = async () => {
+    const digits = phoneNumberInput.trim();
+    if (digits.length < 9) return;
+    setIsSavingPhone(true);
+    setPhoneError(null);
+    try {
+      const result = await commerceApi.post<{ phone?: string }>('profile/set_phone', { phone: digits });
+      const saved = result?.phone || `+251${digits.replace(/^0/, '')}`;
+      await AsyncStorage.setItem(PHONE_CACHE_KEY, saved);
+      setPhoneNumberInput('');
       setIsPhoneModalVisible(false);
-    } catch (err) {
-      console.error('Failed processing data collection parameters:', err);
+    } catch (err: any) {
+      const code = err?.code || '';
+      setPhoneError(
+        code === 'phone_in_use'
+          ? 'This phone number is already linked to another account.'
+          : code === 'invalid_phone'
+            ? 'Enter a valid Ethiopian phone number, e.g. 0912345678.'
+            : code === 'sign_in_required'
+              ? 'Your session expired. Please sign out and sign in again.'
+              : code === 'profile_unavailable' || code === 'server_error' || code === 'rate_limited'
+                ? 'Our profile service is busy right now. Please try again in a moment.'
+                : 'Could not save your phone number. Check your connection and try again.',
+      );
     } finally {
       setIsSavingPhone(false);
     }
@@ -199,9 +374,7 @@ export default function HomeScreen() {
       const cachedData = await AsyncStorage.getItem(CACHE_KEY);
       if (cachedData) {
         const parsedProducts = JSON.parse(cachedData);
-        if (parsedProducts && Array.isArray(parsedProducts)) {
-          setProducts(parsedProducts);
-        }
+        if (parsedProducts && Array.isArray(parsedProducts)) setProducts(parsedProducts);
       }
     } catch (e) {
       console.error('Failed to parse storage cache:', e);
@@ -212,20 +385,15 @@ export default function HomeScreen() {
     if (isFetching.current) return;
     isFetching.current = true;
     if (!replace) setLoading(true);
-
     try {
       const encodedCategory = categoryParam ? encodeURIComponent(categoryParam) : '';
       const url = `${API_BASE}?page=${pageNum}&limit=${PAGE_LIMIT}&category=${encodedCategory}&select=*&order=created_at.desc`;
-
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 7500);
-
       const res = await fetch(url, { signal: controller.signal });
       const data = await res.json();
       clearTimeout(timeoutId);
-
       const fetched: Product[] = data?.selection_search_product ?? [];
-
       let updatedProducts: Product[] = [];
       if (replace) {
         updatedProducts = fetched;
@@ -238,22 +406,16 @@ export default function HomeScreen() {
           return updatedProducts;
         });
       }
-
       if (replace) setProducts(updatedProducts);
-
       if (pageNum === 0 && updatedProducts.length > 0 && categoryParam === '') {
         await AsyncStorage.setItem(CACHE_KEY, JSON.stringify(updatedProducts.slice(0, 20)));
       }
-
       setHasMore(fetched.length === PAGE_LIMIT);
       setIsOffline(false);
     } catch (e) {
       setIsOffline(true);
-      if (categoryParam === '') {
-        await loadCachedProducts();
-      } else {
-        setProducts([]);
-      }
+      if (categoryParam === '') await loadCachedProducts();
+      else setProducts([]);
     } finally {
       setLoading(false);
       isFetching.current = false;
@@ -264,37 +426,11 @@ export default function HomeScreen() {
     const unsubscribe = NetInfo.addEventListener((state) => {
       const offlineStatus = state.isConnected === false;
       setIsOffline(offlineStatus);
-
-      if (!offlineStatus) {
-        fetchProducts(0, selectedCategoryParam, true);
-      } else if (selectedCategoryParam === '') {
-        loadCachedProducts();
-      }
+      if (!offlineStatus) fetchProducts(0, selectedCategoryParam, true);
+      else if (selectedCategoryParam === '') loadCachedProducts();
     });
     return () => unsubscribe();
   }, [fetchProducts, selectedCategoryParam]);
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setTimeLeft((prev) => {
-        let { hours, minutes, seconds } = prev;
-        if (seconds > 0) seconds--;
-        else {
-          seconds = 59;
-          if (minutes > 0) minutes--;
-          else {
-            minutes = 59;
-            if (hours > 0) hours--;
-            else { hours = 4; minutes = 21; seconds = 51; }
-          }
-        }
-        return { hours, minutes, seconds };
-      });
-    }, 1000);
-    return () => clearInterval(timer);
-  }, []);
-
-  const formatTime = (val: number) => (val < 10 ? `0${val}` : `${val}`);
 
   const handleLoadMore = () => {
     if (!loading && hasMore && !isFetching.current && !isOffline) {
@@ -308,11 +444,8 @@ export default function HomeScreen() {
     setRefreshing(true);
     setPage(0);
     setHasMore(true);
-    if (isOffline && selectedCategoryParam === '') {
-      await loadCachedProducts();
-    } else {
-      await fetchProducts(0, selectedCategoryParam, true);
-    }
+    if (isOffline && selectedCategoryParam === '') await loadCachedProducts();
+    else await fetchProducts(0, selectedCategoryParam, true);
     setRefreshing(false);
   };
 
@@ -321,13 +454,9 @@ export default function HomeScreen() {
     setSelectedCategoryParam(catValue);
     setPage(0);
     setHasMore(true);
-
     if (isOffline) {
-      if (catValue === '') {
-        await loadCachedProducts();
-      } else {
-        setProducts([]);
-      }
+      if (catValue === '') await loadCachedProducts();
+      else setProducts([]);
     } else {
       setProducts([]);
       await fetchProducts(0, catValue, true);
@@ -336,30 +465,41 @@ export default function HomeScreen() {
 
   const renderProduct = ({ item }: { item: Product }) => {
     if (!item) return null;
+    const price = item.product_price ?? 0;
+    const oldPrice = item.product_old_price ?? 0;
+    const discountPct =
+      item.product_discount_percent && item.product_discount_percent > 0
+        ? Math.round(item.product_discount_percent)
+        : oldPrice > price && oldPrice > 0
+          ? Math.round(((oldPrice - price) / oldPrice) * 100)
+          : 0;
+    const hasDiscount = discountPct > 0 && price > 0;
     return (
       <TouchableOpacity
-        style={[styles.productCard, { backgroundColor: theme?.surface || '#ffffff', borderColor: theme?.outlineVariant || '#e2e8f0' }]}
+        style={[styles.productCard, { backgroundColor: theme?.surfaceContainerLowest || '#ffffff', borderColor: theme?.outlineVariant || '#E1E3E5' }]}
         activeOpacity={0.9}
-        onPress={() => navigateTo('product', item)}>
+        onPress={() => navigateTo('shop_product', item)}>
         <View style={styles.productImageWrapper}>
           {item.product_image ? (
             <Image source={{ uri: item.product_image }} style={styles.productImage} />
           ) : (
-            <View style={styles.fallbackImagePlaceholder} />
+            <View style={[styles.fallbackImagePlaceholder, { backgroundColor: theme?.surfaceContainer || '#eef0f3' }]} />
           )}
-          <View style={styles.imageOverlayGradient} />
+          {hasDiscount && (
+            <View style={styles.discountBadge}>
+              <Text style={styles.discountBadgeText}>-{discountPct}%</Text>
+            </View>
+          )}
         </View>
         <View style={styles.productInfo}>
-          {item.product_category && (
-            <Text style={[styles.productCategoryLabel, { color: theme?.outline || '#718096' }]} numberOfLines={1}>
-              {item.product_category.toUpperCase()}
-            </Text>
-          )}
-          <Text style={[styles.productName, { color: theme?.onSurface || '#1a202c' }]} numberOfLines={1}>
+          <Text style={[styles.productName, { color: theme?.onSurface || '#14233B' }]} numberOfLines={2}>
             {item.product_name || 'Premium Item'}
           </Text>
-          <Text style={[styles.price, { color: theme?.primary || '#004c73' }]}>
-            Br {(item.product_price ?? 0).toLocaleString()}
+          <Text style={{ color: theme?.onSurface || '#14233B', fontSize: 15, fontWeight: '700', marginTop: 4 }}>
+            Br {price.toLocaleString()}
+          </Text>
+          <Text style={{ color: theme?.onSurfaceVariant || '#5A6577', fontSize: 12, marginTop: 2 }}>
+            1–2 days · COD
           </Text>
         </View>
       </TouchableOpacity>
@@ -370,8 +510,8 @@ export default function HomeScreen() {
     if (!loading) return <View style={{ height: Spacing.xl }} />;
     return (
       <View style={styles.footerLoader}>
-        <ActivityIndicator color={theme?.primary || '#004c73'} size="small" />
-        <Text style={[styles.loadingText, { color: theme?.outline || '#718096' }]}>Loading products...</Text>
+        <ActivityIndicator color={theme?.primary || '#155EEF'} size="small" />
+        <Text style={[styles.loadingText, { color: theme?.outline || '#717880' }]}>Loading products...</Text>
         <View style={{ height: Spacing.xl }} />
       </View>
     );
@@ -379,26 +519,31 @@ export default function HomeScreen() {
 
   const EmptyOfflineState = () => (
     <View style={styles.errorSectionContainer}>
-      <Text style={styles.errorSectionIcon}>🌐</Text>
-      <Text style={[styles.errorSectionTitle, { color: theme?.onSurface || '#1a202c' }]}>Check Your Internet Connection</Text>
-      <Text style={[styles.errorSectionSubtitle, { color: theme?.outline || '#718096' }]}>
-        Can't load categories while offline. Tap below to refresh your status.
+      <View style={[styles.errorIconCircle, { backgroundColor: theme?.surfaceContainerHighest || '#e2e2e5' }]}>
+        <Text style={{ fontSize: 28 }}>🌐</Text>
+      </View>
+      <Text style={[styles.errorSectionTitle, { color: theme?.onSurface || '#1a1c1e' }]}>No Internet Connection</Text>
+      <Text style={[styles.errorSectionSubtitle, { color: theme?.outline || '#717880' }]}>
+        Can't load content while offline. Tap to retry.
       </Text>
       <TouchableOpacity
-        style={[styles.errorSectionButton, { backgroundColor: theme?.primary || '#004c73' }]}
+        style={[styles.errorSectionButton, { backgroundColor: theme?.primary || '#155EEF' }]}
         activeOpacity={0.8}
-        onPress={() => {
-          setPage(0);
-          fetchProducts(0, selectedCategoryParam, true);
-        }}
-      >
-        <Text style={[styles.errorSectionButtonText, { color: theme?.onPrimary || '#ffffff' }]}>Retry Connection</Text>
+        onPress={() => { setPage(0); fetchProducts(0, selectedCategoryParam, true); }}>
+        <Text style={[styles.errorSectionButtonText, { color: theme?.onPrimary || '#ffffff' }]}>Retry</Text>
       </TouchableOpacity>
     </View>
   );
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: theme?.background || '#f7fafc' }]} edges={['top']}>
+    <SafeAreaView style={[styles.container, { backgroundColor: theme?.background || '#f9f9fc' }]} edges={['top']}>
+
+      <OnboardingModal visible={isOnboardingVisible} onComplete={handleOnboardingComplete} />
+
+      {/* Earn | Shop | Sell lens switch — always visible */}
+      <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 4 }}>
+        <RoleSegmented />
+      </View>
 
       {loading && products.length === 0 ? (
         <RenderSkeletonGrid />
@@ -409,91 +554,81 @@ export default function HomeScreen() {
           renderItem={renderProduct}
           numColumns={2}
           ListHeaderComponent={
-            <View pointerEvents="box-none">
+            <View>
+              {/* Offline Banner */}
               {isOffline && (
-                <View style={[styles.offlineBanner, { backgroundColor: theme?.surface || '#ffffff', borderColor: theme?.error || '#e53e3e' }]}>
-                  <View style={styles.offlineTextWrapper}>
-                    <Text style={[styles.offlineTitle, { color: theme?.error || '#e53e3e' }]}>No internet connection</Text>
-                    <Text style={[styles.offlineSubtitle, { color: theme?.outline || '#718096' }]}>
-                      {selectedCategoryParam === ''
-                        ? 'Showing cached products from storage'
-                        : 'Selected filters require data services'}
-                    </Text>
-                  </View>
+                <View style={[styles.offlineBanner, { backgroundColor: theme?.surfaceContainer || '#eeeef0' }]}>
+                  <View style={styles.offlineIndicator} />
+                  <Text style={[styles.offlineTitle, { color: theme?.error || '#ba1a1a' }]}>No internet connection</Text>
                   <TouchableOpacity
-                    style={[styles.retryButton, { backgroundColor: theme?.error || '#e53e3e' }]}
-                    onPress={() => {
-                      setPage(0);
-                      fetchProducts(0, selectedCategoryParam, true);
-                    }}
-                  >
-                    <Text style={[styles.retryButtonText, { color: theme?.onPrimary || '#ffffff' }]}>Try Again</Text>
+                    style={[styles.offlineRetryBtn, { backgroundColor: theme?.error || '#ba1a1a' }]}
+                    onPress={() => { setPage(0); fetchProducts(0, selectedCategoryParam, true); }}>
+                    <Text style={styles.offlineRetryText}>Retry</Text>
                   </TouchableOpacity>
                 </View>
               )}
 
-              <View style={styles.searchSection} pointerEvents="box-none">
-                <View style={[styles.searchBarContainer, { backgroundColor: theme?.surface || '#ffffff', borderColor: theme?.outlineVariant || '#e2e8f0' }]}>
-                  <TouchableOpacity
-                    activeOpacity={0.7}
-                    style={styles.searchIconButton}
-                    onPress={() => {
-                      if (localSearchText.trim()) {
-                        navigateTo('search_results', { keyword: localSearchText.trim() });
-                      }
-                    }}
-                  >
-                    <SearchIcon color={theme?.outline || '#718096'} size={20} />
-                  </TouchableOpacity>
-
+              {/* Search Bar + Camera snap */}
+              <View style={styles.searchSection}>
+                <View style={[styles.searchBarContainer, { backgroundColor: theme?.surface || '#ffffff', borderColor: theme?.outlineVariant || '#c0c7d0' }]}>
+                  <SearchIcon color={theme?.outline || '#717880'} size={18} />
                   <TextInput
-                    style={[styles.searchInput, { color: theme?.onSurface || '#1a202c' }]}
+                    style={[styles.searchInput, { color: theme?.onSurface || '#1a1c1e' }]}
                     placeholder={t('search_products')}
-                    placeholderTextColor={theme?.outline || '#718096'}
+                    placeholderTextColor={theme?.outline || '#717880'}
                     value={localSearchText}
                     onChangeText={setLocalSearchText}
                     returnKeyType="search"
                     onSubmitEditing={() => {
-                      if (localSearchText.trim()) {
-                        navigateTo('search_results', { keyword: localSearchText.trim() });
-                      }
+                      if (localSearchText.trim()) navigateTo('search_results', { keyword: localSearchText.trim() });
                     }}
-                    {...Platform.select({
-                      web: { outlineStyle: 'none' } as any
-                    })}
+                    {...Platform.select({ web: { outlineStyle: 'none' } as any })}
                   />
-
                   <TouchableOpacity
                     style={styles.filterBtn}
                     activeOpacity={0.7}
-                    onPress={() => setIsBottomSheetVisible(true)}
-                  >
-                    <FilterIcon color={theme?.onSurface || '#1a202c'} size={20} />
+                    onPress={() => setIsBottomSheetVisible(true)}>
+                    <FilterIcon color={theme?.onSurface || '#1a1c1e'} size={18} />
                   </TouchableOpacity>
                 </View>
+                <TouchableOpacity
+                  style={[styles.cameraBtn, { backgroundColor: theme?.surfaceContainerLowest || '#ffffff', borderColor: theme?.outlineVariant || '#E1E3E5' }]}
+                  activeOpacity={0.7}
+                  onPress={() => setIsRequestModalVisible(true)}
+                  accessibilityLabel="Post any product you are looking for">
+                  <MaterialCommunityIcons name="camera-plus-outline" size={20} color={theme?.onSurface || '#14233B'} />
+                </TouchableOpacity>
               </View>
 
-              <View>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.categoriesContainer}>
+              {/* Category tiles */}
+              <View style={styles.categoriesWrapper}>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoriesContent}>
                   {categories.map((cat) => {
-                    const isCurrentActive = cat.id === activeCatId;
+                    const isActive = cat.id === activeCatId;
                     return (
                       <TouchableOpacity
                         key={cat.id}
                         onPress={() => selectCategory(cat.id, cat.value)}
-                        style={[
-                          styles.categoryPill,
-                          { backgroundColor: theme?.surface || '#ffffff', borderColor: theme?.outlineVariant || '#e2e8f0' },
-                          isCurrentActive && { backgroundColor: theme?.primary || '#004c73', borderColor: theme?.primary || '#004c73' }
-                        ]}>
-                        <Text style={[
-                          styles.categoryText,
-                          { color: theme?.onSurfaceVariant || '#4a5568' },
-                          isCurrentActive && { color: theme?.onPrimary || '#ffffff', fontWeight: '600' }
-                        ]}>
+                        activeOpacity={0.85}
+                        style={styles.catTile}>
+                        <View
+                          style={[
+                            styles.catThumb,
+                            {
+                              backgroundColor: isActive ? (theme?.primaryContainer || '#EAF2FF') : (theme?.surfaceContainerLow || '#F7F9FC'),
+                              borderColor: isActive ? (theme?.primary || '#0843A2') : (theme?.outlineVariant || '#E1E3E5'),
+                              borderWidth: isActive ? 2 : 1,
+                            },
+                          ]}>
+                          <Text style={styles.catThumbEmoji}>{cat.emoji}</Text>
+                        </View>
+                        <Text
+                          numberOfLines={1}
+                          style={[
+                            styles.catTileLabel,
+                            { color: isActive ? (theme?.onSurface || '#14233B') : (theme?.onSurfaceVariant || '#5A6577') },
+                            isActive && { fontWeight: '700' },
+                          ]}>
                           {cat.name}
                         </Text>
                       </TouchableOpacity>
@@ -502,36 +637,16 @@ export default function HomeScreen() {
                 </ScrollView>
               </View>
 
-              {/* STATIC, HIGH-END BRAND SOLID BANNER WITH GEOMETRIC ACCENT LINES */}
-              <TouchableOpacity
-                activeOpacity={0.9}
-                onPress={handleOpenFlashSaleRedirect}
-                style={styles.saleBanner}
-              >
-                {/* Abstract decorative layout patterns matching modern corporate apps */}
-                <View style={[styles.patternCircle, styles.circleOne]} />
-                <View style={[styles.patternCircle, styles.circleTwo]} />
-                <View style={styles.patternLineDivider} />
-
-                <View style={styles.saleTextCol}>
-                  <Text style={styles.saleSubtitle}>EXCLUSIVES</Text>
-                  <Text style={styles.saleTitle}>Flash Sale Live</Text>
-                </View>
-
-                <View style={styles.timerBadge}>
-                  <ClockIcon color="#ffffff" size={14} />
-                  <Text style={styles.timerText}>
-                    {formatTime(timeLeft.hours)}:{formatTime(timeLeft.minutes)}:{formatTime(timeLeft.seconds)}
+              {/* Section Header */}
+              <View style={styles.sectionHeader}>
+                <View style={styles.sectionHeaderLeft}>
+                  <View style={[styles.sectionIndicator, { backgroundColor: theme?.primary || '#155EEF' }]} />
+                  <Text style={[styles.sectionTitle, { color: theme?.onSurface || '#1a1c1e' }]}>
+                    {selectedCategoryParam === '' ? t('new_arrival') : selectedCategoryParam}
                   </Text>
                 </View>
-              </TouchableOpacity>
-
-              <View style={styles.sectionHeader}>
-                <Text style={[styles.sectionTitle, { color: theme?.onSurface || '#1a202c' }]}>
-                  {selectedCategoryParam === '' ? t('new_arrival') : `${selectedCategoryParam}`}
-                </Text>
-                <TouchableOpacity activeOpacity={0.7}>
-                  <Text style={[styles.seeAllText, { color: theme?.primary || '#004c73' }]}>{t('view_all')}</Text>
+                <TouchableOpacity activeOpacity={0.7} style={styles.seeAllBtn}>
+                  <Text style={[styles.seeAllText, { color: theme?.primary || '#155EEF' }]}>{t('view_all')}</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -544,57 +659,52 @@ export default function HomeScreen() {
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={theme?.primary || '#004c73'} />
+            <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={theme?.primary || '#155EEF'} />
           }
           columnWrapperStyle={styles.columnWrapper}
           contentContainerStyle={styles.listContent}
         />
       )}
 
+      {/* New request (find-it) bottom sheet — opened by the camera icon */}
+      {isRequestModalVisible && (
+        <CreateRequestModal
+          onClose={() => setIsRequestModalVisible(false)}
+          onCreated={() => setIsRequestModalVisible(false)}
+        />
+      )}
+
       {/* Categories Bottom Sheet */}
-      <Modal
-        visible={isBottomSheetVisible}
-        animationType="slide"
-        transparent={true}
-        onRequestClose={() => setIsBottomSheetVisible(false)}
-      >
+      <Modal visible={isBottomSheetVisible} animationType="slide" transparent={true} onRequestClose={() => setIsBottomSheetVisible(false)}>
         <TouchableWithoutFeedback onPress={() => setIsBottomSheetVisible(false)}>
-          <View style={[styles.modalOverlay, { backgroundColor: 'rgba(17,28,45,0.4)' }]}>
+          <View style={[styles.modalOverlay, { backgroundColor: 'rgba(0,0,0,0.35)' }]}>
             <TouchableWithoutFeedback>
               <SafeAreaView edges={['bottom']} style={[styles.bottomSheetContainer, { backgroundColor: theme?.surface || '#ffffff' }]}>
-                <View style={[styles.bottomSheetHandle, { backgroundColor: theme?.outlineVariant || '#e2e8f0' }]} />
-
+                <View style={[styles.bottomSheetHandle, { backgroundColor: theme?.outlineVariant || '#c0c7d0' }]} />
                 <View style={styles.bottomSheetHeader}>
-                  <Text style={[styles.bottomSheetTitle, { color: theme?.onSurface || '#1a202c' }]}>Filter by Category</Text>
+                  <Text style={[styles.bottomSheetTitle, { color: theme?.onSurface || '#1a1c1e' }]}>Filter by Category</Text>
                   <TouchableOpacity onPress={() => setIsBottomSheetVisible(false)}>
-                    <Text style={[styles.closeModalButtonText, { color: theme?.primary || '#004c73' }]}>Done</Text>
+                    <Text style={[styles.closeModalButtonText, { color: theme?.primary || '#155EEF' }]}>Done</Text>
                   </TouchableOpacity>
                 </View>
-
-                <ScrollView
-                  showsVerticalScrollIndicator={false}
-                  contentContainerStyle={styles.bottomSheetScrollContent}
-                >
+                <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.bottomSheetScrollContent}>
                   <View style={styles.chipsGridContainer}>
                     {categories.map((cat) => {
-                      const isCurrentActive = cat.id === activeCatId;
+                      const isActive = cat.id === activeCatId;
                       return (
                         <TouchableOpacity
                           key={`modal-${cat.id}`}
-                          onPress={() => {
-                            selectCategory(cat.id, cat.value);
-                            setIsBottomSheetVisible(false);
-                          }}
+                          onPress={() => { selectCategory(cat.id, cat.value); setIsBottomSheetVisible(false); }}
                           style={[
                             styles.modalCategoryPill,
-                            { backgroundColor: theme?.background || '#f7fafc', borderColor: theme?.outlineVariant || '#e2e8f0' },
-                            isCurrentActive && { backgroundColor: theme?.primary || '#004c73', borderColor: theme?.primary || '#004c73' }
-                          ]}
-                        >
+                            { backgroundColor: theme?.surfaceContainerHigh || '#e8e8ea' },
+                            isActive && { backgroundColor: theme?.primary || '#155EEF' },
+                          ]}>
+                          <Text style={styles.categoryEmoji}>{cat.emoji}</Text>
                           <Text style={[
                             styles.categoryText,
-                            { color: theme?.onSurfaceVariant || '#4a5568' },
-                            isCurrentActive && { color: theme?.onPrimary || '#ffffff', fontWeight: '600' }
+                            { color: theme?.onSurfaceVariant || '#41474f' },
+                            isActive && { color: '#ffffff' },
                           ]}>
                             {cat.name}
                           </Text>
@@ -609,70 +719,123 @@ export default function HomeScreen() {
         </TouchableWithoutFeedback>
       </Modal>
 
-      <Modal
-        visible={isPhoneModalVisible}
-        animationType="slide"
-        transparent={true}
-        hardwareAccelerated
-      >
-        <View style={[styles.modalOverlay, { backgroundColor: 'rgba(17,28,45,0.5)' }]}>
-          {/* 1. KeyboardAvoidingView on the outside */}
-          <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-            style={{ flex: 1, justifyContent: 'flex-end' }} // Ensures it pushes from bottom
-          >
-            {/* 2. SafeAreaView handles the bottom padding inside */}
-            <SafeAreaView edges={['bottom']} style={[styles.phoneBottomSheetContainer, { backgroundColor: '#ffffff' }]}>
-              <View style={styles.phoneBottomSheetHandle} />
+      {/* Phone Number Modal */}
+      <Modal visible={isPhoneModalVisible} animationType="slide" transparent={true} hardwareAccelerated onRequestClose={() => void dismissPhonePrompt()}>
+        <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
+          <View style={[styles.modalOverlay, { backgroundColor: 'rgba(0,0,0,0.4)' }]}>
+            <KeyboardAvoidingView
+              behavior="padding"
+              style={{ flex: 1, justifyContent: 'flex-end' }}
+            >
+              <TouchableWithoutFeedback>
+                <SafeAreaView edges={['bottom']} style={[styles.phoneBottomSheetContainer, { backgroundColor: theme?.surface || '#ffffff' }]}>
+                  <View style={[styles.phoneBottomSheetHandle, { backgroundColor: theme?.outlineVariant || '#c0c7d0' }]} />
+                  <ScrollView contentContainerStyle={styles.phoneContentWrapper} bounces={false} showsVerticalScrollIndicator={false}>
+                    <View style={[styles.phoneIconCircle, { backgroundColor: theme?.primary || '#155EEF' }]}>
+                      <Text style={{ fontSize: 24, color: '#ffffff' }}>📞</Text>
+                    </View>
+                    <Text style={[styles.phoneTitleText, { color: theme?.onSurface || '#1a1c1e' }]}>Phone Number</Text>
+                    <Text style={[styles.phoneSubtitleText, { color: theme?.outline || '#717880' }]}>
+                      Please enter your Ethiopian phone number to continue
+                    </Text>
+                    <View style={[styles.phoneInputRow, { borderColor: theme?.outlineVariant || '#c0c7d0', backgroundColor: theme?.surfaceContainerLow || '#f3f3f6' }]}>
+                      <View style={styles.countryCodeBadge}>
+                        <Text style={[styles.countryCodeText, { color: theme?.onSurface || '#1a1c1e' }]}>+251</Text>
+                        <View style={[styles.verticalDivider, { backgroundColor: theme?.outlineVariant || '#c0c7d0' }]} />
+                      </View>
+                      <TextInput
+                        style={[styles.phoneNativeInput, { color: theme?.onSurface || '#1a1c1e' }]}
+                        placeholder="911 234 567"
+                        placeholderTextColor={theme?.outline || '#717880'}
+                        keyboardType="phone-pad"
+                        maxLength={9}
+                        value={phoneNumberInput}
+                        onChangeText={(text) => {
+                          setPhoneNumberInput(text.replace(/[^0-9]/g, ''));
+                          if (phoneError) setPhoneError(null);
+                        }}
+                      />
+                    </View>
+                    {phoneError ? (
+                      <Text style={{ color: '#B91C1C', fontSize: 13, marginTop: 8 }}>{phoneError}</Text>
+                    ) : null}
+                    <TouchableOpacity
+                      style={[styles.savePhoneButton, { backgroundColor: theme?.primary || '#155EEF' }]}
+                      onPress={handleSavePhoneNumber}
+                      activeOpacity={0.8}>
+                      {isSavingPhone ? (
+                        <ActivityIndicator color="#ffffff" size="small" />
+                      ) : (
+                        <Text style={styles.savePhoneButtonText}>Save</Text>
+                      )}
+                    </TouchableOpacity>
+                    <TouchableOpacity onPress={() => void dismissPhonePrompt()} activeOpacity={0.7} style={{ alignSelf: 'center', paddingVertical: 12 }}>
+                      <Text style={{ color: theme?.outline || '#717880', fontSize: 14 }}>Not now</Text>
+                    </TouchableOpacity>
+                  </ScrollView>
+                </SafeAreaView>
+              </TouchableWithoutFeedback>
+            </KeyboardAvoidingView>
+          </View>
+        </TouchableWithoutFeedback>
+      </Modal>
 
-              <ScrollView
-                contentContainerStyle={styles.phoneContentWrapper}
-                bounces={false}
-                showsVerticalScrollIndicator={false}
-              >
-                <Text style={styles.phoneTitleText}>Phone Number</Text>
-                <Text style={styles.phoneSubtitleText}>Please enter your Ethiopian phone number to continue</Text>
-
-                <View style={styles.phoneInputRow}>
-                  <View style={styles.countryCodeBadge}>
-                    <Text style={styles.countryCodeText}>+251</Text>
-                    <View style={styles.verticalDivider} />
+      {/* Leaderboard Modal */}
+      <Modal visible={isLeaderboardVisible} animationType="slide" transparent={true} onRequestClose={() => setIsLeaderboardVisible(false)}>
+        <TouchableWithoutFeedback onPress={() => setIsLeaderboardVisible(false)}>
+          <View style={[styles.modalOverlay, { backgroundColor: 'rgba(0,0,0,0.4)' }]}>
+            <TouchableWithoutFeedback>
+              <SafeAreaView edges={['bottom']} style={[styles.leaderboardContainer, { backgroundColor: theme?.surface || '#ffffff' }]}>
+                <View style={[styles.leaderboardHandle, { backgroundColor: theme?.outlineVariant || '#c0c7d0' }]} />
+                <View style={styles.leaderboardHeader}>
+                  <View>
+                    <Text style={[styles.leaderboardTitle, { color: theme?.onSurface || '#1a1c1e' }]}>{t('reseller_leaderboard')}</Text>
+                    <Text style={[styles.leaderboardSubtitle, { color: theme?.outline || '#717880' }]}>{todayDate || t('top_earners')}</Text>
                   </View>
-                  <TextInput
-                    style={styles.phoneNativeInput}
-                    placeholder="911 234 567"
-                    placeholderTextColor="#a0aec0"
-                    keyboardType="phone-pad"
-                    maxLength={9}
-                    value={phoneNumberInput}
-                    onChangeText={(text) => setPhoneNumberInput(text.replace(/[^0-9]/g, ''))}
-                  />
+                  <TouchableOpacity onPress={() => setIsLeaderboardVisible(false)} style={[styles.leaderboardCloseBtn, { backgroundColor: theme?.surfaceContainerHigh || '#e8e8ea' }]}>
+                    <Text style={{ fontSize: 18, color: theme?.onSurface || '#1a1c1e' }}>✕</Text>
+                  </TouchableOpacity>
                 </View>
-
-                <TouchableOpacity
-                  style={[styles.savePhoneButton, { backgroundColor: theme?.primary || '#004c73' }]}
-                  onPress={handleSavePhoneNumber}
-                >
-                  {isSavingPhone ? (
-                    <ActivityIndicator color="#ffffff" size="small" />
-                  ) : (
-                    <Text style={styles.savePhoneButtonText}>Save</Text>
-                  )}
-                </TouchableOpacity>
-              </ScrollView>
-            </SafeAreaView>
-          </KeyboardAvoidingView>
-        </View>
+                <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.leaderboardScroll}>
+                  {leaderboardData.map((entry, index) => (
+                    <View key={entry.rank} style={[styles.leaderboardRow, index < leaderboardData.length - 1 && { borderBottomWidth: 1, borderBottomColor: theme?.outlineVariant || '#c0c7d0' }]}>
+                      <View style={[styles.leaderboardRank, entry.rank <= 3 && { backgroundColor: theme?.primary || '#155EEF' }]}>
+                        <Text style={[styles.leaderboardRankText, entry.rank <= 3 ? { color: '#ffffff' } : { color: theme?.onSurface || '#1a1c1e' }]}>
+                          {entry.rank}
+                        </Text>
+                      </View>
+                      <View style={styles.leaderboardAvatar}>
+                        <Text style={styles.leaderboardAvatarEmoji}>{entry.emoji}</Text>
+                      </View>
+                      <View style={styles.leaderboardInfo}>
+                        <Text style={[styles.leaderboardPhone, { color: theme?.onSurface || '#1a1c1e' }]} numberOfLines={1} ellipsizeMode="tail">{entry.phone}</Text>
+                        <Text style={[styles.leaderboardLabel, { color: theme?.primary || '#155EEF' }]}>{entry.label}</Text>
+                      </View>
+                      <View style={styles.leaderboardStats}>
+                        <Text style={[styles.leaderboardEarnings, { color: theme?.onSurface || '#1a1c1e' }]}>
+                          Br {entry.earnings.toLocaleString()}
+                        </Text>
+                        <Text style={[styles.leaderboardReferrals, { color: theme?.outline || '#717880' }]}>
+                          {entry.referrals}
+                        </Text>
+                      </View>
+                    </View>
+                  ))}
+                </ScrollView>
+                <View style={[styles.leaderboardFooter, { borderTopColor: theme?.outlineVariant || '#c0c7d0' }]}>
+                  <Text style={[styles.leaderboardFooterText, { color: theme?.outline || '#717880' }]}>
+                    {t('not_ranked')}
+                  </Text>
+                </View>
+              </SafeAreaView>
+            </TouchableWithoutFeedback>
+          </View>
+        </TouchableWithoutFeedback>
       </Modal>
 
     </SafeAreaView>
   );
 }
-
-const { width, height } = Dimensions.get('window');
-const HORIZONTAL_PADDING = 12;
-const GAP = 10;
-const cardWidth = (width - (HORIZONTAL_PADDING * 2) - GAP) / 2;
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
@@ -682,219 +845,532 @@ const styles = StyleSheet.create({
     gap: GAP,
     marginBottom: GAP,
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
-  },
-  headerIconBtn: {
-    width: 40,
-    height: 40,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  logoText: {
-    fontFamily: Platform.OS === 'ios' ? 'System' : 'sans-serif-medium',
-    fontSize: 24,
-    fontWeight: '700',
-    letterSpacing: -0.2,
-  },
+
+  // (header removed - clean minimal top)
+
+  // Offline Banner
   offlineBanner: {
     marginHorizontal: Spacing.md,
-    marginTop: Spacing.xs,
-    marginBottom: Spacing.md,
-    padding: Spacing.md,
+    marginBottom: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
     borderRadius: 12,
-    borderWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: 8,
   },
-  offlineTextWrapper: { flex: 1, paddingRight: Spacing.sm },
-  offlineTitle: { fontSize: 16, fontWeight: '600' },
-  offlineSubtitle: { marginTop: 2, fontSize: 13 },
-  retryButton: { paddingVertical: Spacing.xs, paddingHorizontal: Spacing.md, borderRadius: 8 },
-  retryButtonText: { fontWeight: '600' },
-  searchSection: {
-    paddingHorizontal: Spacing.md,
+  offlineIndicator: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#ef4444',
+  },
+  offlineTitle: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  offlineRetryBtn: {
+    paddingVertical: 6,
+    paddingHorizontal: 14,
+    borderRadius: 8,
+  },
+  offlineRetryText: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: '600',
+  },
 
-    marginTop: 20,    // Space above search bar
-    marginBottom: 8,
-    zIndex: 10
+  // Search
+  searchSection: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: Spacing.md,
+    paddingTop: 12,
+    marginBottom: 12,
   },
   searchBarContainer: {
-    height: 46,
+    flex: 1,
+    height: 48,
     borderRadius: 12,
     borderWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 16,
+    gap: 10,
   },
-  searchIconButton: { marginRight: 8 },
+  cameraBtn: {
+    width: 48,
+    height: 48,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   searchInput: {
     flex: 1,
     height: '100%',
     paddingVertical: 0,
-    fontSize: 14,
+    fontSize: 15,
+    fontFamily: 'DMSans_400Regular',
   },
-  filterBtn: { padding: Spacing.xs },
-  categoriesContainer: { paddingHorizontal: Spacing.md, paddingVertical: Spacing.xs, gap: 8 },
+  filterBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+
+  // Categories
+  categoriesWrapper: {
+    marginBottom: 12,
+    marginTop: 12,
+  },
+  categoriesContent: {
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 8,
+    gap: 10,
+  },
+  catTile: {
+    width: 64,
+    alignItems: 'center',
+    gap: 6,
+  },
+  catThumb: {
+    width: 64,
+    height: 64,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  catThumbEmoji: {
+    fontSize: 26,
+  },
+  catTileLabel: {
+    fontSize: 11,
+    fontWeight: '500',
+    textAlign: 'center',
+  },
   categoryPill: {
     flexDirection: 'row',
     alignItems: 'center',
     height: 38,
-    paddingHorizontal: 18,
-    borderRadius: 24,
-    borderWidth: 1,
+    paddingHorizontal: 16,
+    borderRadius: 20,
+    gap: 6,
+  },
+  categoryEmoji: {
+    fontSize: 14,
+  },
+  categoryText: {
+    fontSize: 13,
+    fontWeight: '500',
+    fontFamily: 'Inter_500Medium',
   },
   modalCategoryPill: {
     flexDirection: 'row',
     alignItems: 'center',
     height: 38,
-    paddingHorizontal: 18,
-    borderRadius: 24,
-    borderWidth: 1,
+    paddingHorizontal: 16,
+    borderRadius: 20,
+    gap: 6,
   },
-  categoryText: {
-    fontSize: 13
-  },
+
+  // Flash Sale + Social Proof Banner
   saleBanner: {
     marginHorizontal: Spacing.md,
-    marginTop: Spacing.md,
-    marginBottom: Spacing.lg,
-    borderRadius: 12,
-    paddingVertical: 20,
-    paddingHorizontal: 22,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    marginTop: 8,
+    marginBottom: Spacing.md,
+    borderRadius: 16,
+    overflow: 'hidden',
+  },
+  saleBannerBg: {
     position: 'relative',
     overflow: 'hidden',
-    backgroundColor: '#7d4cbaff', // Premium Dark Purple
   },
-  patternCircle: {
+  saleBannerDecor: {
+    position: 'absolute',
+    top: 0, left: 0, right: 0, bottom: 0,
+  },
+  saleCircle: {
     position: 'absolute',
     borderRadius: 999,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.05)',
+    backgroundColor: 'rgba(255,255,255,0.06)',
   },
-  circleOne: {
-    width: 140,
-    height: 140,
-    top: -50,
-    right: -20,
-    backgroundColor: 'rgba(255, 255, 255, 0.01)',
+  saleBannerContent: {
+    flexDirection: 'row',
+    paddingVertical: 16,
+    paddingHorizontal: 20,
+    alignItems: 'center',
+    minHeight: 100,
   },
-  circleTwo: {
-    width: 220,
-    height: 220,
-    bottom: -90,
-    right: -40,
+  saleBannerTextCol: {
+    flex: 1,
+    gap: 3,
+    paddingRight: 12,
   },
-  patternLineDivider: {
-    position: 'absolute',
-    width: 1,
-    height: '150%',
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
-    transform: [{ rotate: '25deg' }],
-    left: '55%',
+  saleBannerTag: {
+    color: 'rgba(255,255,255,0.75)',
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 1.2,
   },
-  saleTextCol: { flex: 1, zIndex: 2 },
-  saleSubtitle: { fontWeight: '700', letterSpacing: 1.5, marginBottom: 3, color: '#E9D5FF', fontSize: 10, opacity: 0.85 },
-  saleTitle: { fontSize: 20, fontWeight: '700', color: '#ffffff', letterSpacing: -0.2 },
-  timerBadge: {
+  saleBannerTitle: {
+    color: '#ffffff',
+    fontSize: 20,
+    fontFamily: 'Inter_700Bold',
+    letterSpacing: -0.3,
+  },
+  saleBannerDesc: {
+    color: 'rgba(255,255,255,0.6)',
+    fontSize: 12,
+  },
+  saleBannerLottieWrap: {
+    width: 90,
+    height: 90,
+    justifyContent: 'center',
+    alignItems: 'center',
+    flexShrink: 0,
+  },
+  saleBannerLottie: {
+    width: '100%',
+    height: '100%',
+  },
+
+  // Social Bar (attached to flash sale)
+  socialBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 8,
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    gap: 6,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.15)',
-    backgroundColor: 'rgba(0, 0, 0, 0.15)',
-    zIndex: 2
+    paddingVertical: 12,
+    paddingHorizontal: 16,
   },
-  timerText: {
-    fontFamily: Platform.OS === 'web' ? '"Geist Mono", monospace' : 'System',
+  socialBarLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flex: 1,
+  },
+  socialBarBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  socialBarBadgeText: {
     color: '#ffffff',
     fontSize: 13,
-    fontWeight: '600',
-    letterSpacing: 0.3
+    fontWeight: '700',
+    fontFamily: 'Inter_700Bold',
   },
+  socialBarLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  socialBarLive: {
+    fontSize: 10,
+    marginTop: 1,
+  },
+  socialBarRotating: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flex: 1,
+    justifyContent: 'center',
+  },
+  socialBarRotatingCol: {
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    gap: 1,
+  },
+  socialBarEmoji: {
+    fontSize: 18,
+  },
+  socialBarPhone: {
+    fontSize: 13,
+    fontWeight: '600',
+    fontFamily: Platform.OS === 'web' ? '"Geist Mono", monospace' : 'System',
+  },
+  socialBarEarnings: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  socialBarArrowWrap: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  socialBarArrow: {
+    fontSize: 22,
+    fontWeight: '300',
+  },
+
+  // Leaderboard Modal
+  leaderboardContainer: {
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    maxHeight: SCREEN_HEIGHT * 0.75,
+    paddingTop: 12,
+  },
+  leaderboardHandle: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    alignSelf: 'center',
+    marginBottom: 8,
+    opacity: 0.5,
+  },
+  leaderboardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    paddingHorizontal: Spacing.md,
+    paddingBottom: Spacing.sm,
+  },
+  leaderboardTitle: {
+    fontSize: 20,
+    fontFamily: 'Inter_700Bold',
+    letterSpacing: -0.3,
+  },
+  leaderboardSubtitle: {
+    fontSize: 13,
+    marginTop: 2,
+  },
+  leaderboardCloseBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  leaderboardScroll: {
+    paddingHorizontal: Spacing.md,
+    paddingBottom: Spacing.sm,
+  },
+  leaderboardRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    gap: 8,
+  },
+  leaderboardRank: {
+    width: 26,
+    height: 26,
+    borderRadius: 6,
+    justifyContent: 'center',
+    alignItems: 'center',
+    flexShrink: 0,
+  },
+  leaderboardRankText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  leaderboardAvatar: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    justifyContent: 'center',
+    alignItems: 'center',
+    flexShrink: 0,
+  },
+  leaderboardAvatarEmoji: {
+    fontSize: 18,
+  },
+  leaderboardInfo: {
+    flex: 1,
+    gap: 2,
+    flexShrink: 1,
+    minWidth: 0,
+  },
+  leaderboardPhone: {
+    fontSize: 13,
+    fontWeight: '600',
+    fontFamily: Platform.OS === 'web' ? '"Geist Mono", monospace' : 'System',
+  },
+  leaderboardLabel: {
+    fontSize: 10,
+    fontWeight: '600',
+  },
+  leaderboardStats: {
+    alignItems: 'flex-end',
+    gap: 2,
+    flexShrink: 0,
+    minWidth: 80,
+  },
+  leaderboardEarnings: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  leaderboardReferrals: {
+    fontSize: 10,
+  },
+  leaderboardFooter: {
+    paddingVertical: 14,
+    paddingHorizontal: Spacing.md,
+    borderTopWidth: 1,
+    alignItems: 'center',
+  },
+  leaderboardFooterText: {
+    fontSize: 12,
+  },
+
+  // Section Header
   sectionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: Spacing.md,
-    marginBottom: Spacing.sm,
+    marginBottom: 8,
   },
-  sectionTitle: { fontSize: 18, fontWeight: '600' },
-  seeAllText: { fontWeight: '600' },
+  sectionHeaderLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  sectionIndicator: {
+    width: 3,
+    height: 20,
+    borderRadius: 2,
+  },
+  sectionTitle: {
+    fontSize: 18,
+    fontFamily: 'Inter_600SemiBold',
+    letterSpacing: -0.2,
+  },
+  seeAllBtn: {
+    paddingVertical: 4,
+    paddingHorizontal: 12,
+  },
+  seeAllText: {
+    fontWeight: '600',
+    fontSize: 13,
+  },
+
+  // Product Cards
   productCard: {
     width: cardWidth,
-    borderRadius: 14,
-    overflow: 'hidden',
+    borderRadius: 8,
     borderWidth: 1,
-    ...Platform.select({
-      web: { boxShadow: '0px 4px 12px rgba(17, 28, 45, 0.05)' } as any,
-      ios: {
-        shadowColor: '#111c2d',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.05,
-        shadowRadius: 8,
-      },
-      android: { elevation: 2 }
-    })
+    overflow: 'hidden',
   },
   productImageWrapper: {
     width: '100%',
-    aspectRatio: 1.1,
-    backgroundColor: '#eaeaea',
-    position: 'relative'
+    aspectRatio: 4 / 3,
+    position: 'relative',
   },
   productImage: {
     width: '100%',
     height: '100%',
-    resizeMode: 'cover'
+    resizeMode: 'cover',
   },
   fallbackImagePlaceholder: {
     width: '100%',
     height: '100%',
-    backgroundColor: '#cbd5e0'
   },
-  imageOverlayGradient: {
+  priceBadge: {
     position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: 32,
-    backgroundColor: 'rgba(0,0,0,0.02)'
+    bottom: 8,
+    left: 8,
+    backgroundColor: 'rgba(0,0,0,0.65)',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  priceBadgeText: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  discountBadge: {
+    position: 'absolute',
+    top: 8,
+    left: 8,
+    backgroundColor: '#E53935',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+    zIndex: 2,
+  },
+  discountBadgeText: {
+    color: '#ffffff',
+    fontSize: 11.5,
+    fontWeight: '800',
+  },
+  oldPriceText: {
+    color: 'rgba(255,255,255,0.7)',
+    fontSize: 11,
+    fontWeight: '600',
+    textDecorationLine: 'line-through',
+    marginBottom: 1,
+  },
+  discountPriceText: {
+    color: '#4ADE80',
+    fontSize: 14,
+    fontWeight: '800',
   },
   productInfo: {
     padding: 12,
-    gap: 3
+    gap: 4,
   },
   productCategoryLabel: {
     fontSize: 10,
     fontWeight: '600',
-    letterSpacing: 0.5,
-    marginBottom: 1
+    letterSpacing: 0.3,
+    textTransform: 'uppercase',
   },
-  productName: { fontWeight: '600', fontSize: 14, lineHeight: 18 },
-  price: { fontWeight: '700', fontSize: 15, marginTop: 1 },
-  footerLoader: { alignItems: 'center', paddingVertical: Spacing.md, gap: Spacing.sm },
-  loadingText: { fontSize: 13 },
+  productName: {
+    fontWeight: '600',
+    fontSize: 14,
+    fontFamily: 'DMSans_600SemiBold',
+    lineHeight: 18,
+  },
+  productMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 4,
+  },
+  ratingBadge: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+  },
+  ratingText: {
+    color: '#ffffff',
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  // Skeleton
+  skeletonCard: {
+    width: cardWidth,
+    height: 220,
+    borderRadius: 16,
+    marginBottom: 0,
+  },
+
+  // Footer
+  footerLoader: {
+    alignItems: 'center',
+    paddingVertical: Spacing.md,
+    gap: 8,
+  },
+  loadingText: {
+    fontSize: 13,
+  },
+
+  // Bottom Sheet
   modalOverlay: {
     flex: 1,
     justifyContent: 'flex-end',
   },
   bottomSheetContainer: {
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    maxHeight: height * 0.5,
-    paddingTop: Spacing.sm,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    maxHeight: SCREEN_HEIGHT * 0.5,
+    paddingTop: 12,
     paddingHorizontal: Spacing.md,
     paddingBottom: Platform.OS === 'ios' ? 34 : Spacing.md,
   },
@@ -904,7 +1380,7 @@ const styles = StyleSheet.create({
     borderRadius: 2,
     alignSelf: 'center',
     marginBottom: Spacing.md,
-    opacity: 0.4,
+    opacity: 0.5,
   },
   bottomSheetHeader: {
     flexDirection: 'row',
@@ -912,25 +1388,62 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: Spacing.md,
   },
-  bottomSheetTitle: { fontSize: 18, fontWeight: '600' },
-  closeModalButtonText: { fontWeight: '600' },
-  bottomSheetScrollContent: { paddingBottom: Spacing.md },
-  chipsGridContainer: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  bottomSheetTitle: {
+    fontSize: 18,
+    fontFamily: 'Inter_600SemiBold',
+  },
+  closeModalButtonText: {
+    fontWeight: '600',
+  },
+  bottomSheetScrollContent: {
+    paddingBottom: Spacing.md,
+  },
+  chipsGridContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+
+  // Error
   errorSectionContainer: {
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: Spacing.md,
     paddingVertical: 64,
   },
-  errorSectionIcon: { fontSize: 42, marginBottom: Spacing.md, opacity: 0.8 },
-  errorSectionTitle: { fontSize: 18, textAlign: 'center', marginBottom: Spacing.xs },
-  errorSectionSubtitle: { textAlign: 'center', lineHeight: 18, marginBottom: Spacing.lg },
-  errorSectionButton: { paddingVertical: Spacing.sm, paddingHorizontal: Spacing.lg, borderRadius: 24 },
-  errorSectionButtonText: { fontWeight: '600' },
+  errorIconCircle: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: Spacing.md,
+  },
+  errorSectionTitle: {
+    fontSize: 18,
+    fontFamily: 'Inter_600SemiBold',
+    textAlign: 'center',
+    marginBottom: 4,
+  },
+  errorSectionSubtitle: {
+    textAlign: 'center',
+    lineHeight: 18,
+    marginBottom: Spacing.md,
+  },
+  errorSectionButton: {
+    paddingVertical: 12,
+    paddingHorizontal: 28,
+    borderRadius: 24,
+  },
+  errorSectionButtonText: {
+    fontWeight: '600',
+    color: '#ffffff',
+  },
 
+  // Phone Modal
   phoneBottomSheetContainer: {
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
     paddingTop: 12,
     paddingHorizontal: 24,
   },
@@ -938,20 +1451,70 @@ const styles = StyleSheet.create({
     width: 40,
     height: 5,
     borderRadius: 3,
-    backgroundColor: '#e2e8f0',
-    alignSelf: 'center'
+    alignSelf: 'center',
+    marginBottom: 8,
   },
-  phoneContentWrapper: { paddingBottom: 24 },
-  phoneTitleText: { fontSize: 20, fontWeight: '700', color: '#1a202c', marginTop: 12 },
-  phoneSubtitleText: { fontSize: 14, color: '#718096', marginTop: 4, marginBottom: 20 },
-  phoneInputRow: { flexDirection: 'row', height: 50, borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 8, alignItems: 'center', paddingHorizontal: 14 },
-  countryCodeBadge: { flexDirection: 'row', alignItems: 'center' },
-  countryCodeText: { fontSize: 16, fontWeight: '600', color: '#4a5568' },
-  verticalDivider: { width: 1, height: 20, backgroundColor: '#cbd5e0', marginHorizontal: 12 },
-  phoneNativeInput: { flex: 1, fontSize: 16, color: '#1a202c', padding: 0 },
-  infoMessageRow: { flexDirection: 'row', alignItems: 'center', marginTop: 10, gap: 6 },
-  infoIconSymbol: { fontSize: 14, color: '#718096' },
-  infoBodyText: { fontSize: 13, color: '#718096' },
-  savePhoneButton: { height: 48, borderRadius: 8, justifyContent: 'center', alignItems: 'center', marginTop: 24 },
-  savePhoneButtonText: { color: '#ffffff', fontSize: 16, fontWeight: '600' }
+  phoneContentWrapper: {
+    paddingBottom: 24,
+    alignItems: 'center',
+  },
+  phoneIconCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: 8,
+    marginBottom: 16,
+  },
+  phoneTitleText: {
+    fontSize: 20,
+    fontFamily: 'Inter_700Bold',
+    marginBottom: 4,
+  },
+  phoneSubtitleText: {
+    fontSize: 14,
+    marginBottom: 24,
+    textAlign: 'center',
+  },
+  phoneInputRow: {
+    flexDirection: 'row',
+    height: 52,
+    borderWidth: 1,
+    borderRadius: 14,
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    width: '100%',
+  },
+  countryCodeBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  countryCodeText: {
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  verticalDivider: {
+    width: 1,
+    height: 24,
+    marginHorizontal: 12,
+  },
+  phoneNativeInput: {
+    flex: 1,
+    fontSize: 16,
+    padding: 0,
+  },
+  savePhoneButton: {
+    height: 50,
+    borderRadius: 14,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: 24,
+    width: '100%',
+  },
+  savePhoneButtonText: {
+    color: '#ffffff',
+    fontSize: 16,
+    fontWeight: '600',
+  },
 });
