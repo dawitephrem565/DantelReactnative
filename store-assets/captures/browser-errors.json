@@ -1,0 +1,53 @@
+[
+  {
+    "requestId": "23984.36",
+    "timestamp": 227333.474582,
+    "type": "Fetch",
+    "errorText": "net::ERR_ABORTED",
+    "canceled": true
+  },
+  {
+    "requestId": "23984.115",
+    "timestamp": 227350.249587,
+    "type": "Fetch",
+    "errorText": "net::ERR_ABORTED",
+    "canceled": true
+  },
+  {
+    "requestId": "23984.193",
+    "timestamp": 227359.455797,
+    "type": "Fetch",
+    "errorText": "net::ERR_ABORTED",
+    "canceled": true
+  },
+  {
+    "requestId": "23984.286",
+    "timestamp": 227374.546148,
+    "type": "Fetch",
+    "errorText": "net::ERR_ABORTED",
+    "canceled": true
+  },
+  {
+    "source": "network",
+    "level": "error",
+    "text": "Failed to load resource: the server responded with a status of 404 ()",
+    "timestamp": 1796042202679.747,
+    "url": "https://wevfbtkecayvdgnxxwqg.supabase.co/rest/v1/app_events?columns=%22event%22%2C%22props%22%2C%22platform%22%2C%22created_at%22",
+    "networkRequestId": "23984.391"
+  },
+  {
+    "requestId": "23984.442",
+    "timestamp": 227416.445335,
+    "type": "Image",
+    "errorText": "net::ERR_SSL_PROTOCOL_ERROR",
+    "canceled": false
+  },
+  {
+    "source": "network",
+    "level": "error",
+    "text": "Failed to load resource: net::ERR_SSL_PROTOCOL_ERROR",
+    "timestamp": 1796042209931.472,
+    "url": "https://localhost:3000/api/public/telegram-image/cGhvdG9zL2ZpbGVfMjQyOS5qcGc?sig=o05fVYiOVr1dvlOG0Vpq_LvKKDPgI9tOcK0aVTlEYI0",
+    "networkRequestId": "23984.442"
+  }
+]

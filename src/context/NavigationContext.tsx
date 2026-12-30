@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import React, { createContext, useContext, useState } from 'react';
 
 // 1. Define your screen identifier union type
-export type ScreenType = 'home' | 'product' | 'search_results' | 'checkout' | 'challenge_search' | 'bulk_order_details';
+export type ScreenType = 'home' | 'product' | 'shop_product' | 'search_results' | 'checkout' | 'challenge_search' | 'bulk_order_details' | 'transactions';
 
 // 2. Define the product data shape structure
 export interface Product {
@@ -11,6 +11,8 @@ export interface Product {
   product_price: number;
   product_image: string;
   product_category?: string;
+  product_old_price?: number;
+  product_discount_percent?: number;
   // ... any other existing attributes
 }
 
@@ -51,6 +53,21 @@ export function NavigationProvider({ children }: { children: React.ReactNode }) 
       return;
     }
 
+    // Buyer (Shop) product detail — sets selectedProduct so the existing
+    // /checkout screen runs the identical for-me order logic.
+    if (screen === 'shop_product' && payload) {
+      setSelectedProduct(payload);
+      setSelectedCheckoutPrice(null);
+      router.push({
+        pathname: '/shop/product/[id]' as any,
+        params: {
+          id: payload.id,
+          product: JSON.stringify(payload),
+        },
+      });
+      return;
+    }
+
     if (screen === 'search_results' && payload?.keyword) {
       setSearchKeyword(payload.keyword);
       setScreenHistory((prev) => [...prev, screen]);
@@ -71,7 +88,17 @@ export function NavigationProvider({ children }: { children: React.ReactNode }) 
       setSelectedCheckoutPrice(payload?.sellingPrice ?? null);
       setScreenHistory((prev) => [...prev, screen]);
       setCurrentScreen(screen);
-      router.push('/checkout');
+      router.push(
+        payload?.mode
+          ? {
+              pathname: '/checkout',
+              params: {
+                mode: payload.mode,
+                ...(payload.shared_from ? { shared_from: payload.shared_from } : {}),
+              },
+            }
+          : '/checkout'
+      );
       return;
     }
 
@@ -83,6 +110,13 @@ export function NavigationProvider({ children }: { children: React.ReactNode }) 
         pathname: '/bulk-order/[id]',
         params: { id: payload.id }
       });
+      return;
+    }
+
+    if (screen === 'transactions') {
+      setScreenHistory((prev) => [...prev, screen]);
+      setCurrentScreen(screen);
+      router.push('/transactions');
       return;
     }
 

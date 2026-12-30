@@ -1,16 +1,15 @@
-import * as Linking from 'expo-linking';
-import * as WebBrowser from 'expo-web-browser';
-import { createContext, ReactNode, useContext, useEffect, useState } from 'react';
+import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 
-import { initializeApp, getApps, getApp } from 'firebase/app';
-import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut as firebaseSignOut } from 'firebase/auth';
+import { supabase } from '@/lib/supabaseClient';
+import { registerPushToken, clearPushToken } from '@/lib/registerPushToken';
 
 // ⚡ Only import native Firebase on native platforms
 let auth: any = null;
 let GoogleSignin: any = null;
 let isSuccessResponse: any = null;
 let AppleAuthentication: any = null;
+let crashlytics: any = null;
 
 const firebaseConfig = {
   apiKey: "AIzaSyAB1_Zxg6-9CffKS4rE31wYHZqXmteXwNg",
@@ -26,26 +25,37 @@ let webAuth: any = null;
 
 if (Platform.OS === 'web') {
   try {
+    // Lazy require so the Firebase JS SDK is not evaluated on iOS/Android
+    // (it conflicts with @react-native-firebase at launch).
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { initializeApp, getApps, getApp } = require('firebase/app');
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { getAuth } = require('firebase/auth');
     const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
     webAuth = getAuth(app);
   } catch (err) {
     console.error("Web Firebase initialization error:", err);
   }
 } else {
-  auth = require('@react-native-firebase/auth').default;
-  const googleSignin = require('@react-native-google-signin/google-signin');
-  GoogleSignin = googleSignin.GoogleSignin;
-  isSuccessResponse = googleSignin.isSuccessResponse;
-  AppleAuthentication = require('expo-apple-authentication');
+  try { auth = require('@react-native-firebase/auth').default; } catch {}
+  try { crashlytics = require('@react-native-firebase/crashlytics').default; } catch {}
+  try {
+    const googleSignin = require('@react-native-google-signin/google-signin');
+    GoogleSignin = googleSignin.GoogleSignin;
+    isSuccessResponse = googleSignin.isSuccessResponse;
+  } catch {}
+  try { AppleAuthentication = require('expo-apple-authentication'); } catch {}
 
-  // Initialize Google Sign-In
-  GoogleSignin.configure({
-    webClientId: '733904599357-aq8m8ahbik8co433nv9a3pe71fbu9s8f.apps.googleusercontent.com', // Replace with your actual Web Client ID
-    iosClientId: '733904599357-7ga4s8vv0fr2kaqqvfand8v2h69otnr6.apps.googleusercontent.com', // Replace with your actual iOS Client ID
-  });
+  if (GoogleSignin) {
+    try {
+      GoogleSignin.configure({
+        webClientId: '733904599357-aq8m8ahbik8co433nv9a3pe71fbu9s8f.apps.googleusercontent.com',
+        iosClientId: '733904599357-7ga4s8vv0fr2kaqqvfand8v2h69otnr6.apps.googleusercontent.com',
+      });
+    } catch {}
+  }
 }
 
-WebBrowser.maybeCompleteAuthSession();
 
 // Use 'any' for user type to avoid importing native-only FirebaseAuthTypes on web
 interface AuthContextType {
@@ -57,40 +67,135 @@ interface AuthContextType {
   signInWithGoogle: () => Promise<void>;
   signInWithApple: () => Promise<void>;
   signInWithTelegram: () => Promise<void>;
+  signInWithTelegramSession: (accessToken: string, refreshToken: string, userData: any) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
+
+/**
+ * Best-effort bridge so Firebase-authenticated users also get a Supabase
+ * session (needed for RLS-scoped RPCs). Never blocks or fails sign-in.
+ */
+async function bridgeSupabaseSession(provider: 'google' | 'apple', token: string) {
+  try {
+    const { data } = await supabase.auth.getSession();
+    if (data.session) return;
+    const { error } = await supabase.auth.signInWithIdToken({ provider, token });
+    if (error) console.warn('[Auth] Supabase bridge skipped:', error.message);
+  } catch (error) {
+    console.warn('[Auth] Supabase bridge failed:', error);
+  }
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<any | null>(null);
   const [isSignedIn, setIsSignedIn] = useState(false);
   const [loading, setLoading] = useState(true);
 
+  // Ref to track current user inside onAuthStateChange closure (avoids stale-closure bug)
+  const userRef = useRef<any | null>(null);
+  useEffect(() => { userRef.current = user; }, [user]);
+  const firebaseListenerRef = useRef<(() => void) | null>(null);
+
   // 🔄 Listen to native Firebase auth state updates (native only)
   useEffect(() => {
-    if (Platform.OS === 'web') {
-      if (!webAuth) {
-        setLoading(false);
-        return;
+    let mounted = true;
+
+    // First, check for an existing Supabase session (Telegram users)
+    const restoreSupabaseSession = async () => {
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (mounted && session?.user) {
+          const u = {
+            uid: session.user.id,
+            id: session.user.id,
+            email: session.user.email,
+            ...session.user.user_metadata,
+          };
+          setUser(u);
+          setIsSignedIn(true);
+          setLoading(false);
+          registerPushToken(session.user.id);
+          return true;
+        }
+      } catch {}
+      return false;
+    };
+
+    const restoreFirebase = () => {
+      // Guard: if already subscribed, don't re-subscribe (prevents duplicate listeners)
+      if (firebaseListenerRef.current) return firebaseListenerRef.current;
+
+      if (Platform.OS === 'web') {
+        if (!webAuth) {
+          setLoading(false);
+          return null;
+        }
+        // eslint-disable-next-line @typescript-eslint/no-var-requires
+        const { onAuthStateChanged } = require('firebase/auth');
+        const unsubscribe = onAuthStateChanged(webAuth, (firebaseUser: any) => {
+          setUser(firebaseUser);
+          setIsSignedIn(!!firebaseUser);
+          setLoading(false);
+        });
+        firebaseListenerRef.current = unsubscribe;
+        return unsubscribe;
+      } else {
+        if (!auth) {
+          setLoading(false);
+          return null;
+        }
+        const unsubscribe = auth().onAuthStateChanged((firebaseUser: any) => {
+          setUser(firebaseUser);
+          setIsSignedIn(!!firebaseUser);
+          setLoading(false);
+          if (firebaseUser?.uid) {
+            registerPushToken(firebaseUser.uid);
+            if (crashlytics) {
+              try { crashlytics().setUserId(firebaseUser.uid); } catch {}
+            }
+          }
+        });
+        firebaseListenerRef.current = unsubscribe;
+        return unsubscribe;
       }
-      const unsubscribe = onAuthStateChanged(webAuth, (firebaseUser) => {
-        setUser(firebaseUser);
-        setIsSignedIn(!!firebaseUser);
-        setLoading(false);
-      });
-      return unsubscribe;
-    } else {
-      if (!auth) {
-        setLoading(false);
-        return;
+    };
+
+    restoreSupabaseSession().then((hasSupaSession) => {
+      if (mounted && !hasSupaSession) {
+        restoreFirebase();
       }
-      const unsubscribe = auth().onAuthStateChanged((firebaseUser: any) => {
-        setUser(firebaseUser);
-        setIsSignedIn(!!firebaseUser);
+    });
+
+    // Listen for Supabase auth state changes (token refresh etc.)
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session?.user) {
+        const u = {
+          uid: session.user.id,
+          id: session.user.id,
+          email: session.user.email,
+          ...session.user.user_metadata,
+        };
+        setUser(u);
+        setIsSignedIn(true);
         setLoading(false);
-      });
-      return unsubscribe;
-    }
+        registerPushToken(session.user.id);
+      } else {
+        // Use userRef to avoid stale closure; only fall back to Firebase if no user
+        if (!userRef.current) {
+          restoreFirebase();
+        }
+      }
+    });
+
+    return () => {
+      mounted = false;
+      subscription?.unsubscribe();
+      if (firebaseListenerRef.current) {
+        try { firebaseListenerRef.current(); } catch {}
+        firebaseListenerRef.current = null;
+      }
+    };
   }, []);
 
   // 1. Native & Web Email & Password Sign In
@@ -100,6 +205,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       if (Platform.OS === 'web') {
         if (!webAuth) throw new Error("Web Firebase Auth not initialized");
+        // eslint-disable-next-line @typescript-eslint/no-var-requires
+        const { signInWithEmailAndPassword } = require('firebase/auth');
         await signInWithEmailAndPassword(webAuth, email, password);
       } else {
         if (!auth) throw new Error("Native Firebase Auth not initialized");
@@ -113,10 +220,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  // 2. Native Google Sign-In
+  // 2. Google Sign-In (native + web popup)
   const signInWithGoogle = async () => {
-    if (Platform.OS === 'web' || !auth || !GoogleSignin) {
-      console.warn('Google sign-in is not supported on web in this build.');
+    if (Platform.OS === 'web') {
+      if (!webAuth) { console.warn('Web Firebase Auth not initialized'); return; }
+      setLoading(true);
+      try {
+        // eslint-disable-next-line @typescript-eslint/no-var-requires
+        const { GoogleAuthProvider, signInWithPopup } = require('firebase/auth');
+        const result = await signInWithPopup(webAuth, new GoogleAuthProvider());
+        const idToken = await result.user.getIdToken();
+        await bridgeSupabaseSession('google', idToken);
+      } catch (error: any) {
+        if (error?.code !== 'auth/popup-closed-by-user' && error?.code !== 'auth/cancelled-popup-request') {
+          console.error('Google web sign-in failed:', error);
+        }
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+    if (!auth || !GoogleSignin) {
+      console.warn('Google sign-in is not available in this build.');
       return;
     }
     setLoading(true);
@@ -126,6 +251,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const idToken = response.data.idToken;
         const googleCredential = auth.GoogleAuthProvider.credential(idToken);
         await auth().signInWithCredential(googleCredential);
+        await bridgeSupabaseSession('google', idToken);
       } else {
         console.log('Google Sign-In cancelled or missing tokens.');
         setLoading(false);
@@ -136,10 +262,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  // 3. Native Apple Sign-In
+  // 3. Apple Sign-In (native + web popup)
   const signInWithApple = async () => {
-    if (Platform.OS === 'web' || !auth || !AppleAuthentication) {
-      console.warn('Apple sign-in is not supported on web in this build.');
+    if (Platform.OS === 'web') {
+      if (!webAuth) { console.warn('Web Firebase Auth not initialized'); return; }
+      setLoading(true);
+      try {
+        // eslint-disable-next-line @typescript-eslint/no-var-requires
+        const { AppleAuthProvider, signInWithPopup } = require('firebase/auth');
+        const result = await signInWithPopup(webAuth, new AppleAuthProvider());
+        const idToken = await result.user.getIdToken();
+        await bridgeSupabaseSession('apple', idToken);
+      } catch (error: any) {
+        if (error?.code !== 'auth/popup-closed-by-user' && error?.code !== 'auth/cancelled-popup-request') {
+          console.error('Apple web sign-in failed:', error);
+        }
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+    if (!auth || !AppleAuthentication) {
+      console.warn('Apple sign-in is not available in this build.');
       return;
     }
     setLoading(true);
@@ -161,6 +305,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (credential.identityToken) {
         const appleCredential = auth.AppleAuthProvider.credential(credential.identityToken);
         await auth().signInWithCredential(appleCredential);
+        await bridgeSupabaseSession('apple', credential.identityToken);
       }
     } catch (error: any) {
       if (error.code !== 'ERR_REQUEST_CANCELED') {
@@ -173,30 +318,55 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  // 4. Telegram Sign-In Redirection Gateway
+  // 4. Telegram Sign-In (called from WebView modal after Edge Function returns session)
   const signInWithTelegram = async () => {
+    // Handled entirely in SignInScreen WebView modal
+    // This is a no-op placeholder for the interface contract
+  };
+
+  // 5. Save Telegram session received from Edge Function
+  const signInWithTelegramSession = useCallback(async (
+    accessToken: string,
+    refreshToken: string,
+    userData: any,
+  ) => {
     setLoading(true);
     try {
-      console.log('Redirecting to Telegram...');
-      const telegramAuthUrl = 'https://t.me/dantel_offical_bot?start=login';
-      const supported = await Linking.canOpenURL(telegramAuthUrl);
-      if (supported) {
-        await Linking.openURL(telegramAuthUrl);
-      } else {
-        await WebBrowser.openBrowserAsync(telegramAuthUrl);
-      }
+      await supabase.auth.setSession({
+        access_token: accessToken,
+        refresh_token: refreshToken,
+      });
+      setUser({
+        uid: userData.id,
+        id: userData.id,
+        email: userData.email,
+        ...userData.user_metadata,
+      });
       setIsSignedIn(true);
+      registerPushToken(userData.id);
+      if (crashlytics) {
+        try { crashlytics().setUserId(userData.id); } catch {}
+      }
     } catch (error) {
-      console.error('Telegram sign in failed:', error);
+      console.error('Telegram session save failed:', error);
+      throw error;
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   const signOut = async () => {
     try {
+      if (user?.uid || user?.id) {
+        clearPushToken(user.uid || user.id).catch(() => {});
+      }
+      await supabase.auth.signOut();
       if (Platform.OS === 'web') {
-        if (webAuth) await firebaseSignOut(webAuth);
+        if (webAuth) {
+          // eslint-disable-next-line @typescript-eslint/no-var-requires
+          const { signOut: firebaseSignOut } = require('firebase/auth');
+          await firebaseSignOut(webAuth);
+        }
       } else {
         if (auth) await auth().signOut();
       }
@@ -219,6 +389,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         signInWithGoogle,
         signInWithApple,
         signInWithTelegram,
+        signInWithTelegramSession,
       }}
     >
       {children}

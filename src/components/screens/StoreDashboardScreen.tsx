@@ -1,4 +1,5 @@
 import { useTheme } from '@/hooks/use-theme';
+import { commerceApi, joinTelegram } from '@/lib/commerceApi';
 import { supabase } from '@/lib/supabaseClient';
 import { Feather, Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -28,8 +29,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 let auth: any = null;
 let firestore: any = null;
 if (Platform.OS !== 'web') {
-    auth = require('@react-native-firebase/auth').default;
-    firestore = require('@react-native-firebase/firestore').default;
+    try { auth = require('@react-native-firebase/auth').default; } catch {}
+    try { firestore = require('@react-native-firebase/firestore').default; } catch {}
 }
 
 const { width } = Dimensions.get('window');
@@ -58,14 +59,16 @@ const CATEGORY_LIST = [
 
 interface DashboardProps {
     storeId: string;
+    storeIds: string[];
     ownerId: string;
 }
 
-export default function StoreDashboardScreen({ storeId, ownerId }: DashboardProps) {
+export default function StoreDashboardScreen({ storeId, storeIds, ownerId }: DashboardProps) {
     const theme = useTheme() as any;
     const [products, setProducts] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
+    const [inventoryError, setInventoryError] = useState<string | null>(null);
     const [userName, setUserName] = useState('Seller');
     const [showComingSoon, setShowComingSoon] = useState(false);
 
@@ -73,6 +76,7 @@ export default function StoreDashboardScreen({ storeId, ownerId }: DashboardProp
     const [isFormSheetVisible, setIsFormSheetVisible] = useState(false);
     const [isCategoryPickerVisible, setIsCategoryPickerVisible] = useState(false);
     const [editingProductId, setEditingProductId] = useState<string | null>(null);
+    const [editingStoreId, setEditingStoreId] = useState<string | null>(null);
 
     // Form inputs based on image_7a71cb.png
     const [prodName, setProdName] = useState('');
@@ -91,16 +95,22 @@ export default function StoreDashboardScreen({ storeId, ownerId }: DashboardProp
     const fetchStoreInventory = async () => {
         try {
             setLoading(true);
-            const { data, error } = await supabase
-                .from('products')
-                .select('*')
-                .eq('store_id', storeId)
-                .order('created_at', { ascending: false });
-
-            if (error) throw error;
-            setProducts(data || []);
+            setInventoryError(null);
+            const inventories = await Promise.all(storeIds.map(async (ownedStoreId) => {
+                const data = await commerceApi.post<{ products: any[] }>('store/products', {
+                    store_id: ownedStoreId,
+                });
+                return (data.products || []).map((product) => ({
+                    ...product,
+                    store_id: product.store_id || ownedStoreId,
+                }));
+            }));
+            setProducts(inventories.flat().sort((a, b) =>
+                new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime()
+            ));
         } catch (err) {
-            console.error('Error fetching inventory details:', err);
+            const message = err instanceof Error ? err.message : 'inventory_unavailable';
+            setInventoryError(message);
         } finally {
             setLoading(false);
             setRefreshing(false);
@@ -108,21 +118,22 @@ export default function StoreDashboardScreen({ storeId, ownerId }: DashboardProp
     };
 
     useEffect(() => {
-        if (storeId) fetchStoreInventory();
+        if (storeIds.length > 0) fetchStoreInventory();
 
         let isMounted = true;
         if (auth && auth().currentUser) {
-            firestore().collection('users').doc(auth().currentUser.uid).get().then((doc: any) => {
+            firestore().collection('Users').doc(auth().currentUser.uid).get().then((doc: any) => {
                 if (doc.exists && isMounted) {
                     setUserName(doc.data().user_name || doc.data().display_name || 'Seller');
                 }
             }).catch((err: any) => console.log(err));
         }
         return () => { isMounted = false; };
-    }, [storeId]);
+    }, [storeIds]);
 
     const handleOpenEditProduct = (product: any) => {
         setEditingProductId(product.id);
+        setEditingStoreId(product.store_id || storeId);
         setProdName(product.product_name || '');
         setProdPrice(String(product.product_price || ''));
         setProdStock(String(product.stock_quantity || '1'));
@@ -148,7 +159,7 @@ export default function StoreDashboardScreen({ storeId, ownerId }: DashboardProp
                     .from('products')
                     .delete()
                     .eq('id', product.id)
-                    .eq('store_id', storeId);
+                    .eq('store_id', product.store_id || storeId);
 
                 if (error) throw error;
                 Alert.alert('Success', 'Product item has been removed successfully.');
@@ -173,6 +184,7 @@ export default function StoreDashboardScreen({ storeId, ownerId }: DashboardProp
 
     const handleOpenAddProduct = () => {
         setEditingProductId(null);
+        setEditingStoreId(null);
         setProdName('');
         setProdPrice('');
         setProdStock('1');
@@ -186,17 +198,17 @@ export default function StoreDashboardScreen({ storeId, ownerId }: DashboardProp
     };
 
     const handlePickImage = async (mode: 'gallery' | 'camera') => {
-        const hasPermissions = mode === 'gallery'
-            ? await ImagePicker.requestMediaLibraryPermissionsAsync()
-            : await ImagePicker.requestCameraPermissionsAsync();
+        if (mode === 'camera') {
+            const hasPermissions = await ImagePicker.requestCameraPermissionsAsync();
 
-        if (hasPermissions.status !== 'granted') {
-            Alert.alert('Permission Denied', `Access is required to append photos.`);
-            return;
+            if (hasPermissions.status !== 'granted') {
+                Alert.alert('Permission Denied', `Access is required to append photos.`);
+                return;
+            }
         }
 
         const options: ImagePicker.ImagePickerOptions = {
-            mediaTypes: ImagePicker.MediaTypeOptions.Images,
+            mediaTypes: ['images'],
             quality: 0.8,
         };
 
@@ -230,7 +242,7 @@ export default function StoreDashboardScreen({ storeId, ownerId }: DashboardProp
             if (selectedImages.length > 0 && !uploadedUrl.startsWith('http')) {
                 setUploadingMedia(true);
                 const fileExtension = uploadedUrl.split('.').pop() || 'jpg';
-                const fileName = `${storeId}/${Date.now()}.${fileExtension}`;
+                const fileName = `${editingStoreId || storeId}/${Date.now()}.${fileExtension}`;
 
                 let fileData: any;
 
@@ -272,7 +284,7 @@ export default function StoreDashboardScreen({ storeId, ownerId }: DashboardProp
             const tagsArray = prodTags.split(',').map(tag => tag.trim()).filter(tag => tag.length > 0);
 
             const payload = {
-                store_id: storeId,
+                store_id: editingStoreId || storeId,
                 owner_id: ownerId,
                 product_name: prodName,
                 product_price: priceNum,
@@ -287,7 +299,11 @@ export default function StoreDashboardScreen({ storeId, ownerId }: DashboardProp
             };
 
             if (editingProductId) {
-                const { error } = await supabase.from('products').update(payload).eq('id', editingProductId);
+                const { error } = await supabase
+                    .from('products')
+                    .update(payload)
+                    .eq('id', editingProductId)
+                    .eq('store_id', editingStoreId || storeId);
                 if (error) throw error;
             } else {
                 const { error } = await supabase.from('products').insert([payload]);
@@ -314,11 +330,11 @@ export default function StoreDashboardScreen({ storeId, ownerId }: DashboardProp
     const getStatusStyleDetails = (status?: string) => {
         switch (status?.toLowerCase()) {
             case 'approved':
-                return { label: 'Approved', bg: '#E6FFFA', color: '#319795' };
+                return { label: 'Approved', bg: '#E6FFFA', color: '#0E9F9A' };
             case 'rejected':
                 return { label: 'Rejected', bg: '#FFF5F5', color: '#E53E3E' };
             default:
-                return { label: 'Pending', bg: '#FEFCBF', color: '#B7791F' };
+                return { label: 'Pending', bg: '#FED7AA', color: '#B7791F' };
         }
     };
 
@@ -330,7 +346,7 @@ export default function StoreDashboardScreen({ storeId, ownerId }: DashboardProp
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={styles.scrollCanvasContainerLayout}
                 refreshControl={
-                    <RefreshControl refreshing={refreshing} onRefresh={fetchStoreInventory} tintColor="#005C8A" />
+                    <RefreshControl refreshing={refreshing} onRefresh={fetchStoreInventory} tintColor="#155EEF" />
                 }
             >
                 {/* Profile Header Segment */}
@@ -349,25 +365,40 @@ export default function StoreDashboardScreen({ storeId, ownerId }: DashboardProp
                 <View style={styles.actionGridMatricesLayoutFrame}>
                     <View style={styles.actionGridRowSegment}>
                         <TouchableOpacity style={styles.actionGridCardTouchableItem} onPress={handleOpenAddProduct}>
-                            <Feather name="plus-circle" size={24} color="#005C8A" style={styles.cardGraphicIconSpacing} />
+                            <Feather name="plus-circle" size={24} color="#155EEF" style={styles.cardGraphicIconSpacing} />
                             <Text style={styles.actionCardStringLabelValue}>Add Product</Text>
                         </TouchableOpacity>
 
                         <TouchableOpacity style={styles.actionGridCardTouchableItem} onPress={() => setShowComingSoon(true)}>
-                            <MaterialCommunityIcons name="handshake-outline" size={26} color="#005C8A" style={styles.cardGraphicIconSpacing} />
+                            <MaterialCommunityIcons name="handshake-outline" size={26} color="#155EEF" style={styles.cardGraphicIconSpacing} />
                             <Text style={styles.actionGridCardTextLabel}>Find Partner</Text>
                         </TouchableOpacity>
                     </View>
 
                     <View style={styles.actionGridRowSegment}>
                         <TouchableOpacity style={styles.actionGridCardTouchableItem} onPress={() => setShowComingSoon(true)}>
-                            <Feather name="folder-minus" size={22} color="#005C8A" style={styles.cardGraphicIconSpacing} />
+                            <Feather name="folder-minus" size={22} color="#155EEF" style={styles.cardGraphicIconSpacing} />
                             <Text style={styles.actionGridCardTextLabel}>Find Gigs</Text>
                         </TouchableOpacity>
 
                         <TouchableOpacity style={styles.actionGridCardTouchableItem} onPress={() => setShowComingSoon(true)}>
-                            <Feather name="trending-up" size={22} color="#005C8A" style={styles.cardGraphicIconSpacing} />
+                            <Feather name="trending-up" size={22} color="#155EEF" style={styles.cardGraphicIconSpacing} />
                             <Text style={styles.actionGridCardTextLabel}>Analytics</Text>
+                        </TouchableOpacity>
+                    </View>
+
+                    <View style={styles.actionGridRowSegment}>
+                        <TouchableOpacity style={styles.actionGridCardTouchableItem} onPress={async () => {
+                            try {
+                                const { link } = await joinTelegram();
+                                await Linking.openURL(link);
+                            } catch (e) {
+                                const code = (e as any)?.code || (e as any)?.message || '';
+                                Alert.alert('Telegram', code === 'sign_in_required' ? 'Please sign in first.' : 'Could not start Telegram linking. Please try again.');
+                            }
+                        }}>
+                            <MaterialCommunityIcons name="send" size={24} color="#155EEF" style={styles.cardGraphicIconSpacing} />
+                            <Text style={styles.actionGridCardTextLabel}>Join Telegram</Text>
                         </TouchableOpacity>
                     </View>
                 </View>
@@ -393,13 +424,20 @@ export default function StoreDashboardScreen({ storeId, ownerId }: DashboardProp
                 </View>
 
                 {loading && !refreshing ? (
-                    <ActivityIndicator size="small" color="#005C8A" style={{ marginTop: 20 }} />
+                    <ActivityIndicator size="small" color="#155EEF" style={{ marginTop: 20 }} />
+                ) : inventoryError ? (
+                    <View style={styles.inventoryErrorContainer}>
+                        <Text style={styles.emptyInventoryNoticeFallbackText}>Could not load your products ({inventoryError}).</Text>
+                        <TouchableOpacity onPress={fetchStoreInventory} activeOpacity={0.7}>
+                            <Text style={styles.viewAllShortcutLinkAnchorString}>Try Again</Text>
+                        </TouchableOpacity>
+                    </View>
                 ) : products.length === 0 ? (
                     <Text style={styles.emptyInventoryNoticeFallbackText}>No products listed in your digital display showcase window yet.</Text>
                 ) : (
                     <View style={styles.productsGridContainer}>
                         {products.map((item) => {
-                            const statusMeta = getStatusStyleDetails(item.approved_status);
+                            const statusMeta = getStatusStyleDetails(item.approval_status);
                             return (
                                 <View key={item.id} style={styles.productGridCardElement}>
                                     <View style={styles.productCardImageContainer}>
@@ -438,8 +476,8 @@ export default function StoreDashboardScreen({ storeId, ownerId }: DashboardProp
                                             onPress={() => handleOpenEditProduct(item)}
                                             activeOpacity={0.7}
                                         >
-                                            <Feather name="edit-3" size={13} color="#005C8A" />
-                                            <Text style={[styles.productCardButtonText, { color: '#005C8A' }]}>Edit</Text>
+                                            <Feather name="edit-3" size={13} color="#155EEF" />
+                                            <Text style={[styles.productCardButtonText, { color: '#155EEF' }]}>Edit</Text>
                                         </TouchableOpacity>
 
                                         <TouchableOpacity
@@ -618,7 +656,7 @@ export default function StoreDashboardScreen({ storeId, ownerId }: DashboardProp
 
                             {savingProduct && (
                                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 16, justifyContent: 'center' }}>
-                                    <ActivityIndicator size="small" color="#005C8A" />
+                                    <ActivityIndicator size="small" color="#155EEF" />
                                     <Text style={{ fontSize: 13, color: '#718096' }}>
                                         {uploadingMedia ? 'Syncing image file arrays...' : 'Saving product to inventory maps...'}
                                     </Text>
@@ -680,7 +718,7 @@ export default function StoreDashboardScreen({ storeId, ownerId }: DashboardProp
                 <View style={styles.modalBackdrop}>
                     <SafeAreaView edges={['bottom']} style={styles.comingSoonSheet}>
                         <View style={styles.sheetHandle} />
-                        <MaterialCommunityIcons name="robot-outline" size={64} color="#005C8A" style={{ alignSelf: 'center', marginBottom: 16 }} />
+                        <MaterialCommunityIcons name="robot-outline" size={64} color="#155EEF" style={{ alignSelf: 'center', marginBottom: 16 }} />
                         <Text style={styles.comingSoonTitle}>Coming Soon</Text>
                         <Text style={styles.comingSoonMessage}>
                             Dantel will soon help you find the best products in the market with AI sourcing. Stay tuned!
@@ -710,24 +748,25 @@ const styles = StyleSheet.create({
     headerSalutationTextWrapperColumn: { flex: 1 },
     salutationUserHeadlineLabel: { fontSize: 26, fontWeight: '700', color: '#1A202C', letterSpacing: -0.3 },
     salutationUserMottoLabelSub: { fontSize: 14, color: '#718096', marginTop: 4 },
-    avatarProfileCircleBadge: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#005C8A', justifyContent: 'center', alignItems: 'center' },
+    avatarProfileCircleBadge: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#155EEF', justifyContent: 'center', alignItems: 'center' },
     avatarInitialsTextValue: { fontSize: 15, fontWeight: '700', color: '#FFFFFF' },
     sectionGroupingLabelString: { fontSize: 12, fontWeight: '700', color: '#718096', letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 12 },
     actionGridMatricesLayoutFrame: { gap: 12, marginBottom: 24 },
     actionGridRowSegment: { flexDirection: 'row', gap: 12 },
     actionGridCardTouchableItem: { flex: 1, height: 94, borderRadius: 8, borderWidth: 1, borderColor: '#E2E8F0', backgroundColor: '#FFFFFF', justifyContent: 'center', alignItems: 'center' },
     cardGraphicIconSpacing: { marginBottom: 6 },
-    actionCardStringLabelValue: { fontSize: 13, fontWeight: '700', color: '#005C8A' },
+    actionCardStringLabelValue: { fontSize: 13, fontWeight: '700', color: '#155EEF' },
     actionGridCardTextLabel: { fontSize: 13, fontWeight: '600', color: '#1A202C' },
-    financialInsightsTrackingStrip: { height: 84, backgroundColor: '#005C8A', borderRadius: 10, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 28 },
+    financialInsightsTrackingStrip: { height: 84, backgroundColor: '#155EEF', borderRadius: 10, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 28 },
     insightsTextMetaDetailsGroup: { justifyContent: 'center' },
     insightsSubTextPeriodLabel: { fontSize: 12, color: '#A3D7FC', marginBottom: 4 },
     insightsPrimaryFinancialValueText: { fontSize: 22, fontWeight: '700', color: '#FFFFFF', letterSpacing: -0.2 },
     insightsPercentageIndicatorBadgeRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
     insightsPercentageBadgeStringValue: { fontSize: 13, fontWeight: '700', color: '#FFFFFF' },
     recentSectionHeaderActionRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
-    viewAllShortcutLinkAnchorString: { fontSize: 13, fontWeight: '600', color: '#005C8A' },
+    viewAllShortcutLinkAnchorString: { fontSize: 13, fontWeight: '600', color: '#155EEF' },
     emptyInventoryNoticeFallbackText: { fontSize: 13, color: '#718096', textAlign: 'center', paddingVertical: 32 },
+    inventoryErrorContainer: { alignItems: 'center', gap: 8 },
 
     productsGridContainer: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, justifyContent: 'space-between' },
     productGridCardElement: { width: COLUMN_WIDTH, backgroundColor: '#FFFFFF', borderRadius: 8, borderWidth: 1, borderColor: '#E2E8F0', overflow: 'hidden', marginBottom: 4, paddingBottom: 10 },
@@ -742,12 +781,12 @@ const styles = StyleSheet.create({
     productCardDetailsMetadataBlock: { padding: 10, flex: 1, justifyContent: 'space-between' },
     productCardPrimaryHeadlineTitleText: { fontSize: 14, fontWeight: '700', color: '#1A202C' },
     productCardCategoryLabelText: { fontSize: 11, color: '#718096', marginTop: 2, marginBottom: 4 },
-    productCardPriceLabelText: { fontSize: 14, fontWeight: '700', color: '#005C8A' },
+    productCardPriceLabelText: { fontSize: 14, fontWeight: '700', color: '#155EEF' },
     productCardPostedDateText: { fontSize: 10, color: '#A0AEC0', marginTop: 6, fontWeight: '500' },
 
     productCardActionButtonsContainer: { flexDirection: 'row', gap: 6, marginHorizontal: 10, marginTop: 8 },
     productCardActionButton: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, height: 32, borderRadius: 6, borderWidth: 1 },
-    editBtnVariant: { borderColor: '#BEE3F8', backgroundColor: '#EBF8FF' },
+    editBtnVariant: { borderColor: '#AFC6FF', backgroundColor: '#E0EAFF' },
     removeBtnVariant: { borderColor: '#FED7D7', backgroundColor: '#FFF5F5' },
     productCardButtonText: { fontSize: 11, fontWeight: '700' },
     scrollCanvasFooterBottomBlockSpacer: { height: 64 },
@@ -814,7 +853,7 @@ const styles = StyleSheet.create({
     sheetHandle: { width: 40, height: 4, borderRadius: 2, backgroundColor: '#CBD5E1', alignSelf: 'center', marginBottom: 24 },
     comingSoonTitle: { fontSize: 20, fontWeight: '800', color: '#0F172A', marginBottom: 12 },
     comingSoonMessage: { fontSize: 14, color: '#64748B', textAlign: 'center', marginBottom: 24, lineHeight: 22 },
-    updateBtn: { width: '100%', backgroundColor: '#005C8A', paddingVertical: 14, borderRadius: 12, alignItems: 'center', marginBottom: 12 },
+    updateBtn: { width: '100%', backgroundColor: '#155EEF', paddingVertical: 14, borderRadius: 12, alignItems: 'center', marginBottom: 12 },
     updateBtnText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
     closeBtn: { width: '100%', backgroundColor: '#F1F5F9', paddingVertical: 14, borderRadius: 12, alignItems: 'center' },
     closeBtnText: { color: '#0F172A', fontSize: 16, fontWeight: '600' }

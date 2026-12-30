@@ -1,0 +1,16 @@
+[
+    {
+        "relation": [
+            "delegate_permission/common.handle_all_urls"
+        ],
+        "target": {
+            "namespace": "android_app",
+            "package_name": "com.filenber.Pulto",
+            "sha256_cert_fingerprints": [
+                "E4:6C:9B:12:92:F7:8F:8D:5C:AC:7F:46:71:ED:5C:E7:2F:A6:F0:71:A0:C5:C7:C5:45:D2:22:EF:A2:B6:43:47",
+                
+                "F0:6C:E5:34:BE:F6:F7:E4:0E:B6:06:BF:49:BF:04:2C:83:E3:F7:AC:5A:88:49:3F:54:41:06:6F:AD:3F:49:86"
+            ]
+        }
+    }
+]

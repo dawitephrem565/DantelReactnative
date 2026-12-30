@@ -1,5 +1,5 @@
-import SettingsScreen from '@/components/screens/SettingsScreen';
+import MeScreen from '@/components/screens/MeScreen';
 
 export default function Network() {
-  return <SettingsScreen />;
+  return <MeScreen />;
 }

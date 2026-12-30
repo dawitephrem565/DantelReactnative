@@ -16,7 +16,6 @@ import {
     Dimensions,
     FlatList,
     Image,
-    Platform,
     RefreshControl,
     StyleSheet,
     Text,
@@ -75,83 +74,83 @@ export default function SearchedResult() {
     const [hasMore, setHasMore] = useState(true);
     const [likedProducts, setLikedProducts] = useState<Set<string>>(new Set());
 
-    const isFetching = useRef(false);
+    const [error, setError] = useState(false);
+    const [didYouMean, setDidYouMean] = useState<string | null>(null);
+    const activeRequest = useRef<AbortController | null>(null);
+
+    const fetchFrom = (origin: string, pageNum: number, signal: AbortSignal) => {
+        const url = `${origin}/mobileapi/searchedkey?q=${encodeURIComponent((searchKeyword || '').trim())}&page=${pageNum}&limit=${PAGE_LIMIT}`;
+        return fetch(url, { signal, headers: { Accept: 'application/json' } }).then((res) => {
+            if (!res.ok) throw new Error('search_failed');
+            return res.json();
+        });
+    };
 
     const fetchSearchResults = useCallback(async (pageNum: number, replace = false) => {
-        if (isFetching.current) return;
-        isFetching.current = true;
-
+        if (!replace && activeRequest.current) return;
+        activeRequest.current?.abort();
+        const controller = new AbortController();
+        activeRequest.current = controller;
+        setLoading(true);
+        setError(false);
         if (replace) {
-            setLoading(true);
-            setProducts([]); // Clear instantly to allow shimmer layouts to lock down the viewport
+            setProducts([]);
+            setDidYouMean(null);
         }
-
-        try {
-            const encodedQuery = encodeURIComponent(searchKeyword || '');
-            const baseApiUrl = `https://dantel.org/mobileapi/searchedkey?q=${encodedQuery}&page=${pageNum}&limit=${PAGE_LIMIT}`;
-
-            const url = Platform.OS === 'web'
-                ? `https://corsproxy.io/?url=${encodeURIComponent(baseApiUrl)}`
-                : baseApiUrl;
-
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 8000);
-
-            const res = await fetch(url, { signal: controller.signal });
-            clearTimeout(timeoutId);
-
-            let fetched: Product[] = [];
-            try {
-                const wrapperData = await res.json();
-                if (Platform.OS === 'web') {
-                    if (wrapperData && typeof wrapperData.contents === 'string' && wrapperData.contents !== "undefined") {
-                        const jsonData = JSON.parse(wrapperData.contents);
-                        fetched = jsonData.search_results || jsonData.selection_search_product || jsonData.data || jsonData.products || jsonData || [];
-                    } else {
-                        fetched = wrapperData.search_results || wrapperData.selection_search_product || wrapperData.data || wrapperData.products || wrapperData || [];
-                    }
-                } else {
-                    fetched = wrapperData.search_results || wrapperData.selection_search_product || wrapperData.data || wrapperData.products || wrapperData || [];
-                }
-            } catch (e) {
-                console.error("Failed to parse JSON", e);
-            }
-
-            if (!Array.isArray(fetched)) {
-                fetched = [];
-            }
-
-            if (replace) {
-                setProducts(fetched);
-            } else {
-                setProducts((prev) => {
-                    const existingIds = new Set(prev.map((p) => p.id));
-                    const newItems = fetched.filter((p) => !existingIds.has(p.id));
-                    return [...prev, ...newItems];
-                });
-            }
-
-            setHasMore(fetched.length === PAGE_LIMIT);
-        } catch (e) {
-            console.error('Search extraction interface encountered an exception:', e);
-        } finally {
+        const keyword = (searchKeyword || '').trim();
+        if (!keyword) {
             setLoading(false);
-            setRefreshing(false);
-            isFetching.current = false;
+            setHasMore(false);
+            activeRequest.current = null;
+            return;
+        }
+        const timeout = setTimeout(() => controller.abort(), 25000);
+        try {
+            const origin = (process.env.EXPO_PUBLIC_COMMERCE_ORIGIN || 'https://dantel.org').replace(/\/+$/, '');
+            let data: any;
+            try {
+                data = await fetchFrom(origin, pageNum, controller.signal);
+            } catch (e: any) {
+                if (origin === 'https://dantel.org' || e?.name === 'AbortError') throw e;
+                data = await fetchFrom('https://dantel.org', pageNum, controller.signal);
+            }
+            if (activeRequest.current !== controller) return;
+            const fetched: Product[] | null = Array.isArray(data?.search_results)
+                ? data.search_results
+                : Array.isArray(data?.results)
+                    ? data.results
+                    : null;
+            if (!fetched) throw new Error('invalid_search_response');
+            setProducts(prev => replace ? fetched : [...prev, ...fetched.filter(p => !prev.some(x => x.id === p.id))]);
+            setPage(pageNum);
+            setDidYouMean(typeof data.did_you_mean === 'string' ? data.did_you_mean : null);
+            setHasMore(
+                data.has_more === true ||
+                (typeof data.total_count === 'number' && pageNum * PAGE_LIMIT < data.total_count)
+            );
+        } catch (e: any) {
+            if (activeRequest.current === controller && e?.name !== 'AbortError') setError(true);
+        } finally {
+            clearTimeout(timeout);
+            if (activeRequest.current === controller) {
+                setLoading(false);
+                setRefreshing(false);
+                activeRequest.current = null;
+            }
         }
     }, [searchKeyword]);
 
     useEffect(() => {
         setPage(1);
         fetchSearchResults(1, true);
-    }, [searchKeyword, fetchSearchResults]);
+        return () => {
+            activeRequest.current?.abort();
+            activeRequest.current = null;
+        };
+    }, [fetchSearchResults]);
 
     const handleLoadMore = () => {
-        if (!loading && hasMore && !isFetching.current) {
-            const nextPage = page + 1;
-            setPage(nextPage);
-            fetchSearchResults(nextPage, false);
-        }
+        if (!loading && !error && hasMore && !activeRequest.current) fetchSearchResults(page + 1);
     };
 
     const handleRefresh = () => {
@@ -210,12 +209,44 @@ export default function SearchedResult() {
 
     const renderEmptyState = () => {
         if (loading) return null;
+        if (error) {
+            return (
+                <View style={styles.emptyContainer}>
+                    <Text style={[styles.emptyTitle, { color: theme.onSurface }]}>
+                        {t('search_failed_title')}
+                    </Text>
+                    <Text style={[styles.emptySubtitle, { color: theme.onSurfaceVariant }]}>
+                        {t('search_failed_body')}
+                    </Text>
+                    <TouchableOpacity
+                        style={[styles.retryButton, { backgroundColor: theme.primary }]}
+                        onPress={() => fetchSearchResults(1, true)}
+                        accessibilityRole="button"
+                    >
+                        <Text style={[styles.retryText, { color: theme.onPrimary }]}>{t('gc_retry')}</Text>
+                    </TouchableOpacity>
+                </View>
+            );
+        }
         return (
             <View style={styles.emptyContainer}>
-                <Text style={[styles.emptyTitle, { color: theme.onSurface }]}>{t('no_results')}</Text>
-                <Text style={[styles.emptySubtitle, { color: theme.onSurfaceVariant }]}>
-                    {t('try_different')}
+                <Text style={[styles.emptyTitle, { color: theme.onSurface }]}>
+                    {didYouMean ? t('no_exact_matches') : t('no_results')}
                 </Text>
+                {didYouMean ? (
+                    <TouchableOpacity
+                        onPress={() => navigateTo('search_results', { keyword: didYouMean })}
+                        accessibilityRole="button"
+                    >
+                        <Text style={[styles.suggestionLink, { color: theme.primary }]}>
+                            {`Search for "${didYouMean}"`}
+                        </Text>
+                    </TouchableOpacity>
+                ) : (
+                    <Text style={[styles.emptySubtitle, { color: theme.onSurfaceVariant }]}>
+                        {t('try_different')}
+                    </Text>
+                )}
             </View>
         );
     };
@@ -239,7 +270,16 @@ export default function SearchedResult() {
                 <View style={{ width: 40 }} />
             </View>
 
-            {loading ? (
+            {error && products.length > 0 && (
+                <TouchableOpacity
+                    accessibilityRole="button"
+                    onPress={() => fetchSearchResults(page, false)}
+                    style={{ padding: 16 }}
+                >
+                    <Text style={{ color: theme.onSurface }}>{t('search_failed_title')}</Text>
+                </TouchableOpacity>
+            )}
+            {loading && products.length === 0 ? (
                 /* SKELETON SHIMMER GRID CONTAINER */
                 <FlatList
                     data={[1, 2, 3, 4, 5, 6]}
@@ -338,6 +378,19 @@ const styles = StyleSheet.create({
     emptyContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 40, marginTop: 80 },
     emptyTitle: { ...Typography.title },
     emptySubtitle: { ...Typography.body, textAlign: 'center', lineHeight: 18 },
+    retryButton: {
+        marginTop: 16,
+        paddingHorizontal: 24,
+        paddingVertical: 12,
+        borderRadius: 24,
+    },
+    retryText: { ...Typography.title, fontSize: 14 },
+    suggestionLink: {
+        ...Typography.title,
+        fontSize: 15,
+        marginTop: 12,
+        textDecorationLine: 'underline',
+    },
 
     // Shimmer UI Elements
     skeletonCard: {

@@ -1,0 +1,214 @@
+DANTEL STORE LISTING / ASO PLAN
+Updated: 2026-11-30
+
+IMPORTANT
+These recommendations are designed to improve relevance, discoverability and conversion. They do not promise a ranking position, download count or search volume. Competitor listings and download brackets do not prove exact keyword demand; validate the final strategy with Play Console acquisition reports, App Store Connect search results and controlled listing experiments.
+
+RESEARCH BASIS
+The current live Google Play listing uses the generic title "Dantel" and opens with abstract social-commerce language. Competitor research shows that successful marketplace listings make the core action obvious first: Buy, Sell, Shop, Online Shopping, Ethiopia, Marketplace, Products, Search and Local Sellers.
+
+Dantel should lead with marketplace intent, then differentiate through reseller commissions, Goal Challenge rewards, Dantel points, Find It requests, QR shops and wholesale sourcing.
+
+GOOGLE PLAY METADATA
+Title (recommended, 24/30 characters):
+Dantel: Buy, Sell & Earn
+
+Points-forward test variant (30/30 characters; use only if points are promoted to the general audience in this release):
+Dantel: Buy, Sell, Earn Points
+
+Short description (recommended, 59/80 characters):
+Shop, sell, earn commissions and Dantel points in Ethiopia.
+
+Why this metadata:
+- Buy captures buyer and marketplace intent.
+- Sell captures merchant and seller intent.
+- Earn captures reseller and affiliate intent.
+- Ethiopia establishes local relevance.
+- Dantel points adds the requested earning-points angle without hiding the core shopping function.
+
+APP STORE METADATA
+Title (recommended, 24/30 characters):
+Dantel: Buy, Sell & Earn
+
+Subtitle (recommended, 30/30 characters):
+Earn points & reseller rewards
+
+Keyword field (recommended, 100/100 characters):
+shopping,marketplace,Ethiopia,reseller,commission,wholesale,products,QR,affiliate,bulk,local,sellers
+
+Apple keyword allocation:
+- Do not repeat Dantel, Buy, Sell, Earn, Points or Rewards in the keyword field because they already appear in the title or subtitle.
+- Use the keyword field for complementary marketplace, reseller, wholesale, QR and local-seller terms.
+- Keep commas as separators; do not add spaces after commas unless needed for a deliberate phrase.
+
+HIGH-PRIORITY GOOGLE PLAY KEYWORD CLUSTERS
+The order below is the recommended testing priority, not a verified volume ranking.
+
+1. MARKETPLACE DISCOVERY
+- online shopping Ethiopia
+- buy products online
+- buy and sell Ethiopia
+- shopping app Ethiopia
+- online marketplace Ethiopia
+- product marketplace
+- online store Ethiopia
+- marketplace app
+
+2. SELLER AND MERCHANT ACQUISITION
+- sell products online
+- sell products in Ethiopia
+- local sellers Ethiopia
+- online seller app
+- create online store
+- QR shop
+- share shop QR code
+
+3. RESELLER AND EARNING
+- reseller app
+- earn commission
+- reseller commission
+- earning points
+- earn points
+- points and rewards app
+- affiliate shopping app
+- share products earn commission
+- social commerce app
+- Goal Challenge rewards
+
+4. PRODUCT DISCOVERY
+- product search Ethiopia
+- find product request
+- compare product offers
+- find products online
+- product categories
+- community product request
+
+5. BUSINESS AND WHOLESALE
+- wholesale Ethiopia
+- bulk products Ethiopia
+- bulk ordering app
+- business buying app
+- supplier app Ethiopia
+- wholesale marketplace
+
+6. ORDERING AND PAYMENT INTENT
+- cash on delivery shopping
+- order products online Ethiopia
+- local product delivery
+- shop from local sellers
+
+BROAD DISCOVERY TARGETS
+Use these broad terms naturally in the title, short description, opening paragraph and headings. They are candidates for large-audience discovery, but this plan does not claim million-search volume for any term.
+- buy
+- sell
+- shop
+- shopping
+- online shopping
+- Ethiopia
+- marketplace
+- products
+- search
+- local sellers
+- buy and sell
+- online shopping Ethiopia
+- sell products online
+- reseller app
+- earn commission
+- earn points
+- earning points
+- wholesale Ethiopia
+- bulk products
+- QR shop
+
+SECONDARY AND LONG-TAIL KEYWORDS
+- buy and sell products in Ethiopia
+- online shopping with local sellers in Ethiopia
+- reseller app with commission and rewards
+- earn points through campus rewards
+- Goal Challenge rewards and progress tracking
+- find products through community requests
+- compare seller and supplier offers
+- bulk ordering and wholesale shopping app
+- share a QR shop and receive price requests
+- manage products and buyer requests in one app
+
+LOCAL-LANGUAGE KEYWORD STARTERS
+Amharic: ገበያ, ሱቅ, ምርት, ዋጋ, ግዢ, ሽያጭ, ኮሚሽን, ሽልማት, ነጥብ
+Oromo: gabaa, daldalaa, qunnamtii, komishinii, mindaa, qabxii
+Have native speakers review spelling, search intent and natural placement before using these in localized listings.
+
+RECOMMENDED GOOGLE PLAY DESCRIPTION
+
+Buy and sell products online in Ethiopia with Dantel. Shop from local stores and sellers, search for products, compare offers, place orders, sell your own products and earn reseller commissions on qualifying completed orders. Take part in Goal Challenge rewards and earn Dantel points through campus Treat rewards where available.
+
+SHOP ONLINE IN ETHIOPIA
+- Discover products from local stores and sellers.
+- Search by product name and category.
+- Explore available products, prices and offers.
+- Order products and choose available delivery options.
+- Use cash on delivery where it is offered.
+
+FIND PRODUCTS AND COMPARE OFFERS
+- Submit a Find It request when you cannot find a product.
+- Receive offers from sellers and suppliers.
+- Compare available offers before choosing.
+- Save favorites and follow product requests.
+
+SELL PRODUCTS AND EARN COMMISSIONS
+- List products from your own store.
+- Share products with friends, family and your social network.
+- Recommend products and earn reseller commissions on qualifying completed orders.
+- Track your sales, commissions and rewards in the app.
+
+GOAL CHALLENGE REWARDS AND EARNING POINTS
+- Join Goal Challenge and track progress toward current targets.
+- View current tiers, bonus values and available rewards in the app.
+- Earn Dantel points through campus Treat rewards where available.
+- Reward eligibility and values follow the current program rules shown in the app.
+
+GROW YOUR BUSINESS
+- Share your shop using a QR code.
+- Receive buyer orders and product price requests.
+- Manage products for stores you own.
+- Reach customers through product recommendations and social sharing.
+
+BULK BUYING AND WHOLESALE
+- Discover bulk product opportunities.
+- Connect with suppliers for business purchasing.
+- Source wholesale products for resale or business use.
+
+WHY DANTEL
+Dantel combines online shopping, local sellers, product discovery, social recommendations, reseller earning and business sourcing in one app.
+
+Dantel: Buy, sell and earn in Ethiopia.
+
+SCREENSHOT COPY ALIGNMENT
+Keep the first three screenshots focused on marketplace value and earning potential. The current assets can be ordered as follows when uploading:
+1. Shop: Buy and sell online in Ethiopia. Keywords: online shopping Ethiopia, local sellers, products.
+2. Search: Find exactly what you need. Keywords: product search, compare offers, marketplace.
+3. Earn: Track Goal Challenge rewards and earning points. Keywords: reseller commission, earn points, rewards.
+4. Find It: Ask the community and compare real offers. Keywords: find product request, supplier offers.
+5. Source: Bulk orders and wholesale in one place. Keywords: wholesale Ethiopia, bulk products, business buying.
+
+PLAY STORE LEADING STRATEGY
+1. Put broad marketplace intent in the title and short description before brand-led or abstract messaging.
+2. Put online shopping Ethiopia, buy and sell, local sellers and reseller commission in the opening paragraph.
+3. Use each secondary keyword naturally where it matches a real feature; do not repeat lists mechanically.
+4. Use earning points as a supporting benefit, not a replacement for the main shopping and selling promise.
+5. Keep Goal Challenge amounts, targets and bonus values out of static listing copy; the app displays current server-provided values.
+6. Run a title or short-description experiment after publishing, then compare listing visitors, install conversion and retained users.
+7. Review Play Console acquisition search terms every two to four weeks and move observed high-intent terms into the title, short description or relevant headings.
+8. Add localized listings only after native-speaker review; do not translate keywords word for word without checking local search language.
+
+MEASUREMENT PLAN
+Week 1: Publish the revised title, short description, opening paragraph and screenshot order.
+Week 2: Record listing visitors, install conversion and acquisition search terms.
+Week 3: Test one points-forward or marketplace-first metadata variant.
+Week 4: Compare conversion and retention, keep the stronger variant and refresh long-tail keywords from observed search terms.
+
+CLAIMS AND CONTENT GUARDRAILS
+- Do not claim unverified rankings, search volumes, download totals or reward outcomes.
+- Do not hardcode commission amounts, points values, targets or bonus values in static listing copy.
+- Keep earning-points wording tied to the actual Dantel points feature and its availability.
+- Keep commission wording tied to qualifying completed orders and current program rules.
+- Keep screenshots based on real app screens and current server-provided data.

@@ -1,0 +1,11 @@
+platform,file,dimensions,source_capture,headline,supporting_copy,keywords,notes
+Google Play,google-play/01-shop.png,1080x1920,captures/01-home.png,Shop,"Online shopping in Ethiopia, made simple.","New arrivals; Live prices; Cash on delivery",Live Home screen with masked phone number
+Google Play,google-play/02-search.png,1080x1920,captures/03-search-results.png,Search,Find exactly what you need.,"Product search; Categories; Fast browsing",Internal No_categories placeholders replaced with accurate Shoes labels
+Google Play,google-play/03-find-it.png,1080x1920,captures/04-find-it.png,Find It,"Ask the community. Compare real offers.","Post a request; Compare offers; Save favorites",Public requests contain no full phone numbers
+Google Play,google-play/04-earn.png,1080x1920,captures/05-goal-tiers.png,Earn,"Turn your orders into Goal Challenge rewards.","Reseller commission; Weekly goals; Track progress",Live server-provided tiers and bonus values
+Google Play,google-play/05-source.png,1080x1920,captures/06-bulk-order.png,Source,"Bulk orders and wholesale, in one place.","Bulk products; Wholesale; Business buying",Unavailable AI-sourcing panel omitted
+App Store,app-store/01-shop.png,1290x2796,captures/01-home.png,Shop,"Online shopping in Ethiopia, made simple.","New arrivals; Live prices; Cash on delivery",Live Home screen with masked phone number
+App Store,app-store/02-search.png,1290x2796,captures/03-search-results.png,Search,Find exactly what you need.,"Product search; Categories; Fast browsing",Internal No_categories placeholders replaced with accurate Shoes labels
+App Store,app-store/03-find-it.png,1290x2796,captures/04-find-it.png,Find It,"Ask the community. Compare real offers.","Post a request; Compare offers; Save favorites",Public requests contain no full phone numbers
+App Store,app-store/04-earn.png,1290x2796,captures/05-goal-tiers.png,Earn,"Turn your orders into Goal Challenge rewards.","Reseller commission; Weekly goals; Track progress",Live server-provided tiers and bonus values
+App Store,app-store/05-source.png,1290x2796,captures/06-bulk-order.png,Source,"Bulk orders and wholesale, in one place.","Bulk products; Wholesale; Business buying",Unavailable AI-sourcing panel omitted

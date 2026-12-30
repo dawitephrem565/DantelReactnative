@@ -14,15 +14,14 @@ import {
   View,
 } from 'react-native';
 
-// 1. Matched perfectly to your CheckoutScreen context architecture
 import { useLanguage } from '@/context/LanguageContext';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 let auth: any = null;
 let firestore: any = null;
 if (Platform.OS !== 'web') {
-  auth = require('@react-native-firebase/auth').default;
-  firestore = require('@react-native-firebase/firestore').default;
+  try { auth = require('@react-native-firebase/auth').default; } catch {}
+  try { firestore = require('@react-native-firebase/firestore').default; } catch {}
 }
 
 const PHONE_CACHE_KEY = '@user_phone_number';
@@ -30,28 +29,17 @@ const PHONE_CACHE_KEY = '@user_phone_number';
 import { router } from 'expo-router';
 
 export default function SettingsScreen() {
-  // 2. Consume the absolute global translation hook 
   const { t } = useLanguage();
-
-  // Extract context values dynamically to watch internal hook mutations
   const themeContext = useTheme() as any;
-
-  // Safely grab the actual dynamic color tokens mapping dictionary object from your theme provider
   const theme = themeContext.theme || themeContext;
-
-  // Reactively track context booleans and mutation methods
   const isDarkMode = themeContext.isDark ?? false;
-  const toggleThemeMode = themeContext.toggleTheme || (() => { });
+  const toggleThemeMode = themeContext.toggleTheme || (() => {});
 
-  // Local state cache for profile information
   const [userPhone, setUserPhone] = useState('Loading...');
-
-  // Bottom Sheet Operational States
   const [isBottomSheetVisible, setIsBottomSheetVisible] = useState(false);
   const [inputPhoneBody, setInputPhoneBody] = useState('');
   const [isUpdating, setIsUpdating] = useState(false);
 
-  // Load existing phone layout data on mount from cache or Firestore
   useEffect(() => {
     let isMounted = true;
 
@@ -66,7 +54,7 @@ export default function SettingsScreen() {
         const currentUser = auth().currentUser;
         if (currentUser && isMounted) {
           const userSnapshot = await firestore()
-            .collection('users')
+            .collection('Users')
             .doc(currentUser.uid)
             .get();
 
@@ -81,18 +69,15 @@ export default function SettingsScreen() {
         }
         if (isMounted) setUserPhone('No phone registered');
       } catch (err) {
-        console.error('Error fetching layout initialization configurations:', err);
+        console.error('Error fetching phone:', err);
         if (isMounted) setUserPhone('Failed to load');
       }
     };
 
     loadPhoneNumber();
-    return () => {
-      isMounted = false;
-    };
+    return () => { isMounted = false; };
   }, []);
 
-  // Parse existing phone number into the bottom sheet input field safely
   const handleOpenPhoneSheet = () => {
     if (userPhone.startsWith('+251')) {
       setInputPhoneBody(userPhone.replace('+251', ''));
@@ -117,14 +102,13 @@ export default function SettingsScreen() {
 
     try {
       setIsUpdating(true);
-
       const currentUser = auth().currentUser;
       if (!currentUser) {
         throw new Error('Authentication session is missing. Please sign in again.');
       }
 
       await firestore()
-        .collection('users')
+        .collection('Users')
         .doc(currentUser.uid)
         .set({
           phone_number: completeEthiopianFormat,
@@ -132,219 +116,218 @@ export default function SettingsScreen() {
         }, { merge: true });
 
       await AsyncStorage.setItem(PHONE_CACHE_KEY, completeEthiopianFormat);
-
       setUserPhone(completeEthiopianFormat);
       setIsBottomSheetVisible(false);
     } catch (err: any) {
-      console.error('Failed to update phone document property:', err);
+      console.error('Failed to update phone:', err);
       alert(`Update failed: ${err.message || 'Please check network connections.'}`);
     } finally {
       setIsUpdating(false);
     }
   };
 
+  const settingsRows = [
+    {
+      label: t('YourPhone'),
+      value: userPhone,
+      icon: 'phone-outline',
+      onPress: handleOpenPhoneSheet,
+      color: '#22c55e',
+    },
+    {
+      label: t('language'),
+      icon: 'earth',
+      color: '#0843A2',
+      right: (
+        <View style={[styles.badge, { backgroundColor: theme?.surfaceContainer || '#eeeef0' }]}>
+          <Text style={[styles.badgeText, { color: theme?.onSurface || '#1a1c1e' }]}>English</Text>
+          <MaterialCommunityIcons name="menu-down" size={16} color={theme?.onSurfaceVariant || '#41474f'} />
+        </View>
+      ),
+    },
+    {
+      label: t('currency') || 'Currency',
+      value: 'ETB',
+      icon: 'cash',
+      color: '#FF8A3D',
+    },
+    {
+      label: 'Transactions',
+      icon: 'receipt',
+      color: '#8b5cf6',
+      onPress: () => router.push('/transactions'),
+    },
+  ];
+
+  const preferenceRows = [
+    {
+      label: t('dark_mode') || 'Dark Mode',
+      icon: isDarkMode ? 'weather-night' : 'white-balance-sunny',
+      color: '#8b5cf6',
+      toggle: true,
+    },
+    {
+      label: t('notifications'),
+      icon: 'bell-outline',
+      color: '#ef4444',
+      toggle: true,
+    },
+  ];
+
   return (
     <View style={{ flex: 1 }}>
-      <ScrollView style={[styles.container, { backgroundColor: theme.background }]} showsVerticalScrollIndicator={false}>
+      <ScrollView style={[styles.container, { backgroundColor: theme?.surface || '#f9f9fc' }]} showsVerticalScrollIndicator={false}>
 
-        {/* Profile Card Banner */}
-        <View style={[styles.profileSection, { backgroundColor: theme.surfaceContainer, borderColor: theme.outlineVariant }]}>
-          <View style={styles.avatarWrapper}>
-            <View style={[styles.avatarCircle, { backgroundColor: theme.primary }]}>
-              <Text style={[styles.avatarText, { color: theme.onPrimary }]}>AR</Text>
+        {/* Profile Header */}
+        <View style={[styles.profileHeader, { backgroundColor: theme?.surface || '#ffffff' }]}>
+          <View style={[styles.coverArea, { backgroundColor: theme?.primary || '#0843A2' }]}>
+            <View style={styles.coverPattern}>
+              <View style={[styles.coverCircle, { right: -40, top: -40, width: 160, height: 160 }]} />
+              <View style={[styles.coverCircle, { left: -60, bottom: -60, width: 200, height: 200 }]} />
             </View>
-            <TouchableOpacity style={[styles.editBadge, { backgroundColor: theme.secondary, borderColor: theme.surfaceContainer }]}>
-              <MaterialCommunityIcons name="pencil" color={theme.onSecondary} size={14} />
-            </TouchableOpacity>
           </View>
-          <Text style={[styles.profileName, { color: theme.onSurface }]}>DE</Text>
-          <Text style={[styles.profileEmail, { color: theme.onSurfaceVariant }]}>{t('no_email_linked')}</Text>
+
+          <View style={styles.profileInfo}>
+            <View style={[styles.avatarWrap, { borderColor: theme?.surface || '#ffffff' }]}>
+              <View style={[styles.avatar, { backgroundColor: theme?.primary || '#0843A2' }]}>
+                <Text style={styles.avatarText}>DE</Text>
+              </View>
+              <View style={[styles.avatarBadge, { backgroundColor: theme?.primary || '#0843A2', borderColor: theme?.surface || '#ffffff' }]}>
+                <MaterialCommunityIcons name="pencil" size={12} color="#ffffff" />
+              </View>
+            </View>
+            <Text style={[styles.profileName, { color: theme?.onSurface || '#1a1c1e' }]}>DE</Text>
+            <Text style={[styles.profileEmail, { color: theme?.onSurfaceVariant || '#41474f' }]}>{t('no_email_linked')}</Text>
+          </View>
         </View>
 
-        {/* Account Settings List */}
-        <Text style={[styles.sectionHeader, { color: theme.primary }]}>{t('account')}</Text>
-
-        <View style={[styles.settingsGroup, { backgroundColor: theme.surfaceContainerLowest, borderColor: theme.outlineVariant }]}>
-
-          {/* Interactive Trigger Wrapper */}
-          <TouchableOpacity
-            style={[styles.settingsRow, { borderColor: theme.surfaceVariant }]}
-            activeOpacity={0.7}
-            onPress={handleOpenPhoneSheet}
-          >
-            <View style={styles.rowLeft}>
-              <View style={[styles.iconBox, { backgroundColor: theme.surfaceContainer }]}>
-                <MaterialCommunityIcons name="phone-outline" color={theme.onSurfaceVariant} size={18} />
+        {/* Account Settings */}
+        <Text style={[styles.sectionTitle, { color: theme?.primary || '#0843A2' }]}>{t('account')}</Text>
+        <View style={[styles.sectionCard, { backgroundColor: theme?.surface || '#ffffff', borderColor: theme?.outlineVariant || '#e2e2e5' }]}>
+          {settingsRows.map((row, i) => (
+            <TouchableOpacity
+              key={i}
+              style={[styles.settingsRow, i < settingsRows.length - 1 && { borderBottomWidth: 1, borderBottomColor: theme?.outlineVariant || '#e2e2e5' }]}
+              activeOpacity={0.7}
+              onPress={row.onPress}
+            >
+              <View style={styles.rowLeft}>
+                <View style={[styles.rowIcon, { backgroundColor: `${row.color}15` }]}>
+                  <MaterialCommunityIcons name={row.icon as any} color={row.color} size={18} />
+                </View>
+                <Text style={[styles.rowLabel, { color: theme?.onSurface || '#1a1c1e' }]}>{row.label}</Text>
               </View>
-              <Text style={[styles.rowLabel, { color: theme.onSurface }]}>{t('YourPhone')}</Text>
-            </View>
-            <View style={styles.rowRight}>
-              <Text style={[styles.rowValue, { color: theme.onSurfaceVariant }]}>{userPhone}</Text>
-              <MaterialCommunityIcons name="chevron-right" color={theme.outline} size={18} />
-            </View>
-          </TouchableOpacity>
-
-          <TouchableOpacity style={[styles.settingsRow, { borderColor: theme.surfaceVariant }]} activeOpacity={0.7}>
-            <View style={styles.rowLeft}>
-              <View style={[styles.iconBox, { backgroundColor: theme.surfaceContainer }]}>
-                <MaterialCommunityIcons name="earth" color={theme.onSurfaceVariant} size={18} />
-              </View>
-              <Text style={[styles.rowLabel, { color: theme.onSurface }]}>{t('language')}</Text>
-            </View>
-            <View style={styles.rowRight}>
-              <View style={[styles.dropdownBadge, { backgroundColor: theme.surfaceContainer }]}>
-                {/* Dynamically falls back directly to whatever the internal context evaluation renders */}
-                <Text style={[styles.dropdownValue, { color: theme.onSurface }]}>{t('info')}</Text>
-                <MaterialCommunityIcons name="menu-down" color={theme.onSurfaceVariant} size={16} />
-              </View>
-            </View>
-          </TouchableOpacity>
-
-          <TouchableOpacity style={[styles.settingsRow, { borderColor: theme.surfaceVariant }]} activeOpacity={0.7}>
-            <View style={styles.rowLeft}>
-              <View style={[styles.iconBox, { backgroundColor: theme.surfaceContainer }]}>
-                <MaterialCommunityIcons name="cash" color={theme.onSurfaceVariant} size={18} />
-              </View>
-              <Text style={[styles.rowLabel, { color: theme.onSurface }]}>{t('currency') || 'Currency'}</Text>
-            </View>
-            <View style={styles.rowRight}>
-              <Text style={[styles.rowValue, { color: theme.onSurfaceVariant }]}>ETB ({t('birr')})</Text>
-              <MaterialCommunityIcons name="chevron-right" color={theme.outline} size={18} />
-            </View>
-          </TouchableOpacity>
-
+              {row.right ? (
+                row.right
+              ) : (
+                <View style={styles.rowRight}>
+                  <Text style={[styles.rowValue, { color: theme?.onSurfaceVariant || '#41474f' }]} numberOfLines={1}>
+                    {row.value}
+                  </Text>
+                  {row.onPress && <MaterialCommunityIcons name="chevron-right" size={18} color={theme?.outline || '#717880'} />}
+                </View>
+              )}
+            </TouchableOpacity>
+          ))}
         </View>
 
-        {/* Preferences Section */}
-        <Text style={[styles.sectionHeader, { color: theme.primary }]}>{t('settings')}</Text>
-
-        <View style={[styles.settingsGroup, { backgroundColor: theme.surfaceContainerLowest, borderColor: theme.outlineVariant }]}>
-
-          {/* Dark Mode Toggle Switch Row */}
-          <TouchableOpacity
-            style={[styles.settingsRow, { borderColor: theme.surfaceVariant }]}
-            activeOpacity={0.8}
-            onPress={toggleThemeMode}
-          >
-            <View style={styles.rowLeft}>
-              <View style={[styles.iconBox, { backgroundColor: theme.surfaceContainer }]}>
-                <MaterialCommunityIcons
-                  name={isDarkMode ? "weather-night" : "white-balance-sunny"}
-                  color={theme.onSurfaceVariant}
-                  size={18}
-                />
+        {/* Preferences */}
+        <Text style={[styles.sectionTitle, { color: theme?.primary || '#0843A2' }]}>{t('settings')}</Text>
+        <View style={[styles.sectionCard, { backgroundColor: theme?.surface || '#ffffff', borderColor: theme?.outlineVariant || '#e2e2e5' }]}>
+          {preferenceRows.map((row, i) => (
+            <TouchableOpacity
+              key={i}
+              style={[styles.settingsRow, i < preferenceRows.length - 1 && { borderBottomWidth: 1, borderBottomColor: theme?.outlineVariant || '#e2e2e5' }]}
+              activeOpacity={0.8}
+              onPress={row.toggle ? toggleThemeMode : undefined}
+            >
+              <View style={styles.rowLeft}>
+                <View style={[styles.rowIcon, { backgroundColor: `${row.color}15` }]}>
+                  <MaterialCommunityIcons name={row.icon as any} color={row.color} size={18} />
+                </View>
+                <Text style={[styles.rowLabel, { color: theme?.onSurface || '#1a1c1e' }]}>{row.label}</Text>
               </View>
-              <Text style={[styles.rowLabel, { color: theme.onSurface }]}>{t('dark_mode') || 'Dark Mode'}</Text>
-            </View>
+              {row.toggle && (
+                <View style={[
+                  styles.toggle,
+                  {
+                    backgroundColor: row.label === t('dark_mode') || row.label === 'Dark Mode'
+                      ? (isDarkMode ? (theme?.primary || '#0843A2') : '#cbd5e0')
+                      : (theme?.primary || '#0843A2'),
+                    justifyContent: row.label === t('dark_mode') || row.label === 'Dark Mode'
+                      ? (isDarkMode ? 'flex-end' : 'flex-start')
+                      : 'flex-end'
+                  }
+                ]}>
+                  <View style={[styles.toggleCircle, { backgroundColor: '#ffffff' }]} />
+                </View>
+              )}
+            </TouchableOpacity>
+          ))}
+        </View>
 
-            <View style={[
-              styles.toggleBackground,
-              {
-                backgroundColor: isDarkMode ? theme.primary : '#cbd5e0',
-                justifyContent: 'center',
-                alignItems: isDarkMode ? 'flex-end' : 'flex-start'
+        {/* Sign Out */}
+        <TouchableOpacity
+          style={[styles.signOutBtn, { backgroundColor: theme?.surface || '#ffffff', borderColor: theme?.outlineVariant || '#e2e2e5' }]}
+          activeOpacity={0.7}
+          onPress={async () => {
+            try {
+              if (auth) {
+                await auth().signOut();
               }
-            ]}>
-              <View style={[
-                styles.toggleCircle,
-                {
-                  backgroundColor: isDarkMode ? theme.onPrimary : '#ffffff'
-                }
-              ]} />
-            </View>
-          </TouchableOpacity>
-
-          <TouchableOpacity style={[styles.settingsRow, { borderColor: theme.surfaceVariant }]} activeOpacity={0.7}>
-            <View style={styles.rowLeft}>
-              <View style={[styles.iconBox, { backgroundColor: theme.surfaceContainer }]}>
-                <MaterialCommunityIcons name="bell-outline" color={theme.onSurfaceVariant} size={18} />
-              </View>
-              <Text style={[styles.rowLabel, { color: theme.onSurface }]}>{t('notifications')}</Text>
-            </View>
-            <View style={[styles.toggleBackground, { backgroundColor: theme.primary, alignItems: 'flex-end' }]}>
-              <View style={[styles.toggleCircle, { backgroundColor: theme.onPrimary }]} />
-            </View>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.signOutRow, { borderColor: theme.surfaceVariant }]}
-            activeOpacity={0.7}
-            onPress={async () => {
-              try {
-                if (auth) {
-                  await auth().signOut();
-                }
-                router.replace('/login');
-              } catch (e) {
-                console.error(e);
-              }
-            }}
-          >
-            <Text style={[styles.signOutLabel, { color: theme.error }]}>{t('sign_out')}</Text>
-          </TouchableOpacity>
-        </View>
+              router.replace('/login');
+            } catch (e) {
+              console.error(e);
+            }
+          }}
+        >
+          <MaterialCommunityIcons name="logout" size={18} color={theme?.error || '#ba1a1a'} />
+          <Text style={[styles.signOutText, { color: theme?.error || '#ba1a1a' }]}>{t('sign_out')}</Text>
+        </TouchableOpacity>
 
         <View style={{ height: 100 }} />
       </ScrollView>
 
-      {/* Phone Number Custom Bottom Sheet */}
-      <Modal
-        visible={isBottomSheetVisible}
-        animationType="slide"
-        transparent={true}
-        onRequestClose={() => !isUpdating && setIsBottomSheetVisible(false)}
-      >
-        <TouchableOpacity
-          style={styles.sheetBackdropOverlayDim}
-          activeOpacity={1}
-          onPress={() => !isUpdating && setIsBottomSheetVisible(false)}
-        >
-          <TouchableOpacity
-            style={[styles.sheetInternalCardSurface, { backgroundColor: theme.surface || '#ffffff' }]}
-            activeOpacity={1}
-          >
-            <View style={[styles.sheetLayoutHandleNotch, { backgroundColor: theme.outlineVariant || '#e2e8f0' }]} />
-
-            <Text style={[styles.sheetHeaderHeadlineTitle, { color: theme.onSurface || '#1a202c' }]}>{t('purchaser_phone')}</Text>
-            <Text style={[styles.sheetSubheadingDescriptorText, { color: theme.onSurfaceVariant || '#718096' }]}>
-              {t('tap_to_enter_address')}
-            </Text>
-
-            <View style={[styles.compositePhoneInputContainerRow, { borderColor: theme.outlineVariant || '#e2e8f0', backgroundColor: theme.surface }]}>
-              <View style={styles.countryPrefixFixedContainer}>
-                <Text style={[styles.prefixStringLabelText, { color: theme.onSurfaceVariant || '#4a5568' }]}>+251</Text>
+      {/* Phone Bottom Sheet */}
+      <Modal visible={isBottomSheetVisible} animationType="slide" transparent onRequestClose={() => !isUpdating && setIsBottomSheetVisible(false)}>
+        <TouchableOpacity style={styles.sheetBackdrop} activeOpacity={1} onPress={() => !isUpdating && setIsBottomSheetVisible(false)}>
+          <TouchableOpacity style={[styles.sheet, { backgroundColor: theme?.surface || '#ffffff' }]} activeOpacity={1}>
+            <View style={[styles.sheetHandle, { backgroundColor: theme?.outlineVariant || '#c0c7d0' }]} />
+            <Text style={[styles.sheetTitle, { color: theme?.onSurface || '#1a1c1e' }]}>{t('purchaser_phone')}</Text>
+            <Text style={[styles.sheetSub, { color: theme?.onSurfaceVariant || '#41474f' }]}>{t('tap_to_enter_address')}</Text>
+            <View style={[styles.phoneInputWrap, { borderColor: theme?.outlineVariant || '#c0c7d0', backgroundColor: theme?.surface || '#ffffff' }]}>
+              <View style={styles.phonePrefixBox}>
+                <Text style={[styles.phonePrefix, { color: theme?.onSurfaceVariant || '#41474f' }]}>+251</Text>
               </View>
-              <View style={[styles.verticalInputDividerLine, { backgroundColor: theme.outlineVariant || '#cbd5e0' }]} />
+              <View style={[styles.phoneDivider, { backgroundColor: theme?.outlineVariant || '#c0c7d0' }]} />
               <TextInput
-                style={[styles.phoneInternalTextInputElement, { color: theme.onSurface || '#1a202c' }]}
+                style={[styles.phoneInputField, { color: theme?.onSurface || '#1a1c1e' }]}
                 value={inputPhoneBody}
                 onChangeText={(v) => setInputPhoneBody(v.replace(/[^0-9]/g, ''))}
                 keyboardType="phone-pad"
                 placeholder="911234567"
-                placeholderTextColor={theme.outline || "#a0aec0"}
+                placeholderTextColor={theme?.outline || '#717880'}
                 maxLength={9}
                 editable={!isUpdating}
                 {...Platform.select({ web: { outlineStyle: 'none' } as any })}
               />
             </View>
-
-            <View style={styles.smsVerificationInfoRowLayout}>
-              <MaterialCommunityIcons name="information-outline" color={theme.onSurfaceVariant || "#4a5568"} size={15} style={{ marginTop: 1 }} />
-              <Text style={[styles.smsInfoLabelDescriptorBodyText, { color: theme.onSurfaceVariant || '#718096' }]}>
+            <View style={styles.phoneInfoRow}>
+              <MaterialCommunityIcons name="information-outline" size={15} color={theme?.onSurfaceVariant || '#41474f'} />
+              <Text style={[styles.phoneInfoText, { color: theme?.onSurfaceVariant || '#41474f' }]}>
                 {t('security_disclaimer')}
               </Text>
             </View>
-
             <TouchableOpacity
-              style={[styles.sheetActionExecutionSubmitButton, { backgroundColor: theme.primary || '#004c73' }]}
+              style={[styles.sheetBtn, { backgroundColor: theme?.primary || '#0843A2' }]}
               onPress={handleUpdatePhoneNumber}
               disabled={isUpdating || inputPhoneBody.length < 9}
               activeOpacity={0.85}
             >
               {isUpdating ? (
-                <ActivityIndicator size="small" color={theme.onPrimary || "#ffffff"} />
+                <ActivityIndicator size="small" color="#ffffff" />
               ) : (
-                <Text style={[styles.submitButtonLabelStringText, { color: theme.onPrimary || '#ffffff' }]}>{t('done') || t('save')}</Text>
+                <Text style={styles.sheetBtnText}>{t('done') || t('save')}</Text>
               )}
             </TouchableOpacity>
           </TouchableOpacity>
@@ -356,170 +339,302 @@ export default function SettingsScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  profileSection: {
-    alignItems: 'center',
-    paddingVertical: Spacing.lg,
-    borderBottomWidth: 1,
+
+  // Profile Header
+  profileHeader: {
+    marginHorizontal: 16,
+    marginTop: 16,
+    borderRadius: 20,
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
   },
-  avatarWrapper: { position: 'relative', marginBottom: Spacing.md },
-  avatarCircle: {
-    width: 96,
-    height: 96,
-    borderRadius: Shapes.full,
+  coverArea: {
+    height: 120,
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  coverPattern: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
+  coverCircle: {
+    position: 'absolute',
+    borderRadius: 100,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+  },
+  profileInfo: {
+    alignItems: 'center',
+    marginTop: -32,
+    paddingBottom: 20,
+  },
+  avatarWrap: {
+    width: 76,
+    height: 76,
+    borderRadius: 38,
+    borderWidth: 3,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  avatar: {
+    width: 70,
+    height: 70,
+    borderRadius: 35,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  avatarText: { ...Typography.headline },
-  editBadge: {
+  avatarText: {
+    fontSize: 28,
+    fontWeight: '700',
+    color: '#ffffff',
+    fontFamily: 'Inter_700Bold',
+  },
+  avatarBadge: {
     position: 'absolute',
     bottom: 0,
     right: 0,
-    width: 32,
-    height: 32,
-    borderRadius: Shapes.full,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 2,
   },
-  profileName: { ...Typography.title, marginBottom: Spacing.xs },
-  profileEmail: { ...Typography.bodyMd },
-  sectionHeader: {
-    ...Typography.labelLg,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    paddingHorizontal: Spacing.lg,
-    marginTop: Spacing.lg,
-    marginBottom: Spacing.sm,
+  profileName: {
+    fontSize: 20,
+    fontWeight: '700',
+    fontFamily: 'Inter_700Bold',
+    marginBottom: 2,
   },
-  settingsGroup: {
-    borderTopWidth: 1,
-    borderBottomWidth: 1,
+  profileEmail: {
+    fontSize: 14,
+    fontFamily: 'Inter_400Regular',
+  },
+
+  // Stats
+  statsRow: {
+    flexDirection: 'row',
+    marginHorizontal: 16,
+    marginTop: 16,
+    gap: 10,
+  },
+  statCard: {
+    flex: 1,
+    paddingVertical: 14,
+    borderRadius: 14,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 4,
+    elevation: 1,
+  },
+  statValue: {
+    fontSize: 18,
+    fontWeight: '700',
+    fontFamily: 'Inter_700Bold',
+    marginBottom: 2,
+  },
+  statLabel: {
+    fontSize: 11,
+    fontWeight: '500',
+    fontFamily: 'Inter_500Medium',
+  },
+
+  // Sections
+  sectionTitle: {
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 0.5,
+    textTransform: 'uppercase',
+    paddingHorizontal: 20,
+    marginTop: 24,
+    marginBottom: 10,
+    fontFamily: 'Inter_700Bold',
+  },
+  sectionCard: {
+    marginHorizontal: 16,
+    borderRadius: 16,
+    borderWidth: 1,
+    overflow: 'hidden',
   },
   settingsRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: Spacing.sm + 4,
-    paddingHorizontal: Spacing.lg,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
     minHeight: 48,
-    borderBottomWidth: 1,
   },
-  rowLeft: { flexDirection: 'row', alignItems: 'center' },
-  iconBox: {
-    width: 36,
-    height: 36,
-    borderRadius: Shapes.md,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: Spacing.md,
-  },
-  rowLabel: { ...Typography.labelLg },
-  rowRight: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
-  rowValue: { ...Typography.bodyMd },
-  dropdownBadge: {
+  rowLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: Spacing.sm,
-    paddingHorizontal: Spacing.md,
-    borderRadius: Shapes.md,
-    gap: Spacing.sm,
+    flex: 1,
   },
-  dropdownValue: { ...Typography.labelLg },
-  toggleBackground: {
+  rowIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 12,
+  },
+  rowLabel: {
+    fontSize: 14,
+    fontWeight: '600',
+    fontFamily: 'Inter_600SemiBold',
+  },
+  rowRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexShrink: 1,
+  },
+  rowValue: {
+    fontSize: 13,
+    fontFamily: 'Inter_400Regular',
+    maxWidth: 140,
+  },
+  badge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    gap: 4,
+  },
+  badgeText: {
+    fontSize: 13,
+    fontWeight: '500',
+    fontFamily: 'Inter_500Medium',
+  },
+  toggle: {
     width: 44,
     height: 24,
-    borderRadius: Shapes.full,
+    borderRadius: 12,
     padding: 2,
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   toggleCircle: {
     width: 20,
     height: 20,
-    borderRadius: Shapes.full,
+    borderRadius: 10,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
+    elevation: 1,
   },
-  signOutRow: {
+
+  // Sign Out
+  signOutBtn: {
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: Spacing.md,
-    minHeight: 48,
-    borderBottomWidth: 1,
+    marginHorizontal: 16,
+    marginTop: 24,
+    paddingVertical: 14,
+    borderRadius: 16,
+    borderWidth: 1,
+    gap: 8,
   },
-  signOutLabel: { ...Typography.labelLg },
-  sheetBackdropOverlayDim: {
+  signOutText: {
+    fontSize: 15,
+    fontWeight: '600',
+    fontFamily: 'Inter_600SemiBold',
+  },
+
+  // Bottom Sheet
+  sheetBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(17, 28, 45, 0.5)',
     justifyContent: 'flex-end',
   },
-  sheetInternalCardSurface: {
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
+  sheet: {
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
     paddingHorizontal: 24,
     paddingTop: 12,
     paddingBottom: Platform.OS === 'ios' ? 44 : 32,
   },
-  sheetLayoutHandleNotch: {
+  sheetHandle: {
     width: 40,
     height: 5,
-    borderRadius: 3,
+    borderRadius: 2.5,
     alignSelf: 'center',
     marginBottom: 24,
   },
-  sheetHeaderHeadlineTitle: {
+  sheetTitle: {
     fontSize: 20,
     fontWeight: '700',
     marginBottom: 4,
-    fontFamily: Platform.OS === 'ios' ? 'System' : 'sans-serif-medium',
+    fontFamily: 'Inter_700Bold',
   },
-  sheetSubheadingDescriptorText: {
+  sheetSub: {
     fontSize: 14,
     lineHeight: 20,
     marginBottom: 20,
+    fontFamily: 'Inter_400Regular',
   },
-  compositePhoneInputContainerRow: {
+  phoneInputWrap: {
     height: 50,
-    borderRadius: 8,
+    borderRadius: 12,
     borderWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 14,
     marginBottom: 10,
   },
-  countryPrefixFixedContainer: {
+  phonePrefixBox: {
     justifyContent: 'center',
     alignItems: 'center',
   },
-  prefixStringLabelText: {
+  phonePrefix: {
     fontSize: 16,
     fontWeight: '600',
+    fontFamily: 'Inter_600SemiBold',
   },
-  verticalInputDividerLine: {
+  phoneDivider: {
     width: 1,
     height: 20,
     marginHorizontal: 12,
   },
-  phoneInternalTextInputElement: {
+  phoneInputField: {
     flex: 1,
     height: '100%',
     fontSize: 16,
     padding: 0,
+    fontFamily: 'Inter_400Regular',
   },
-  smsVerificationInfoRowLayout: {
+  phoneInfoRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     marginBottom: 24,
     paddingHorizontal: 2,
   },
-  smsInfoLabelDescriptorBodyText: {
+  phoneInfoText: {
     fontSize: 13,
+    fontFamily: 'Inter_400Regular',
   },
-  sheetActionExecutionSubmitButton: {
+  sheetBtn: {
     height: 48,
-    borderRadius: 8,
+    borderRadius: 12,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  submitButtonLabelStringText: {
+  sheetBtnText: {
+    color: '#ffffff',
     fontSize: 16,
     fontWeight: '600',
+    fontFamily: 'Inter_600SemiBold',
   },
 });

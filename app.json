@@ -2,7 +2,7 @@
   "expo": {
     "name": "Dantel",
     "slug": "Dantel",
-    "version": "1.6.6",
+    "version": "1.6.9",
     "orientation": "portrait",
     "icon": "./assets/images/ios_app_icon_production/screen.png",
     "scheme": "dantel",
@@ -10,9 +10,12 @@
     "ios": {
       "icon": "./assets/images/ios_app_icon_production/screen.png",
       "bundleIdentifier": "com.filenber.Pulto",
-      "buildNumber": "227",
+      "buildNumber": "282",
       "supportsTablet": true,
       "deploymentTarget": "16.4",
+      "associatedDomains": [
+        "applinks:dantel.org"
+      ],
       "googleServicesFile": "./GoogleService-Info.plist",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
@@ -30,14 +33,36 @@
     "android": {
       "package": "com.filenber.Pulto",
       "googleServicesFile": "./google-services.json",
-      "versionCode": 227,
+      "versionCode": 282,
       "adaptiveIcon": {
-        "backgroundColor": "#005c8f",
+        "backgroundColor": "#155EEF",
         "foregroundImage": "./assets/images/android_adaptive_foreground_production/screen.png"
       },
       "predictiveBackGestureEnabled": false,
       "permissions": [
-        "com.google.android.gms.permission.AD_ID"
+        "com.google.android.gms.permission.AD_ID",
+        "android.permission.READ_CONTACTS"
+      ],
+      "blockedPermissions": [
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO"
+      ],
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "dantel.org",
+              "pathPrefix": "/treat"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        }
       ]
     },
     "web": {
@@ -45,11 +70,10 @@
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
-      "expo-router",
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#f4f7f9",
+          "backgroundColor": "#F8FAFC",
           "image": "./assets/images/ios_app_icon_production/screen.png",
           "imageWidth": 100
         }
@@ -61,8 +85,10 @@
             "useFrameworks": "static",
             "forceStaticLinking": [
               "RNFBApp",
+              "RNFBAuth",
               "RNFBMessaging",
-              "RNFBAuth"
+              "RNFBFirestore",
+              "RNFCrashlytics"
             ]
           }
         }
@@ -70,17 +96,33 @@
       "@react-native-firebase/app",
       "@react-native-firebase/auth",
       "@react-native-firebase/messaging",
+      "@react-native-firebase/crashlytics",
       "expo-web-browser",
       "expo-sharing",
       "expo-image",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow Dantel to use the camera to scan the store QR code when you pick up your order."
+        }
+      ],
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "Allow Dantel to access your contacts so you can add friends from your contact book."
+        }
+      ],
       [
         "expo-media-library",
         {
           "photosPermission": "Allow Dantel to access your photos to save product images.",
           "savePhotosPermission": "Allow Dantel to save photos.",
-          "isGranteeWithWritePerms": true
+          "granularPermissions": []
         }
-      ]
+      ],
+      "expo-font",
+      "expo-router",
+      "expo-status-bar"
     ],
     "experiments": {
       "typedRoutes": true,

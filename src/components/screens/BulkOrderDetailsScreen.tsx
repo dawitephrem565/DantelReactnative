@@ -1,9 +1,13 @@
 import ShippingBottomSheet from '@/components/ui/ShippingBottomSheet';
+import { useAuth } from '@/context/AuthContext';
 import { useLanguage } from '@/context/LanguageContext';
 import { useNavigation } from '@/context/NavigationContext';
 import { useShipping } from '@/context/ShippingContext';
-import { supabase } from '@/lib/supabaseClient';
+import { useTheme } from '@/hooks/use-theme';
+import { setPendingRedirect } from '@/lib/authGate';
+import { commerceApi } from '@/lib/commerceApi';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -24,8 +28,8 @@ import { WebView } from 'react-native-webview';
 let auth: any = null;
 let firestore: any = null;
 if (RNPlatform.OS !== 'web') {
-  auth = require('@react-native-firebase/auth').default;
-  firestore = require('@react-native-firebase/firestore').default;
+  try { auth = require('@react-native-firebase/auth').default; } catch {}
+  try { firestore = require('@react-native-firebase/firestore').default; } catch {}
 }
 
 const SHIPPING_FEES = { standard: 150, express: 375 };
@@ -33,9 +37,13 @@ const MOQ = 10;
 
 export default function BulkOrderDetailsScreen() {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const { id } = useLocalSearchParams<{ id?: string }>();
   const { selectedProduct, goBack } = useNavigation();
   const { shippingInfo } = useShipping();
+  const theme = useTheme() as any;
   const { t } = useLanguage();
+  const { isSignedIn, loading: authLoading } = useAuth();
 
   const [detailedProduct, setDetailedProduct] = useState<any>(null);
   const [loadingDetails, setLoadingDetails] = useState(true);
@@ -48,11 +56,19 @@ export default function BulkOrderDetailsScreen() {
   const [loading, setLoading] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
   const [chapaUrl, setChapaUrl] = useState<string | null>(null);
+  const [paymentId, setPaymentId] = useState<string | null>(null);
   const [showWebView, setShowWebView] = useState(false);
   const [showAdvanceSheet, setShowAdvanceSheet] = useState(false);
 
   const [currentUsername, setCurrentUsername] = useState<string>('');
   const [currentAffiliatePhone, setCurrentAffiliatePhone] = useState<string>('');
+
+  useEffect(() => {
+    if (!authLoading && !isSignedIn) {
+      setPendingRedirect(id ? `/bulk-order/${id}` : '/bulk-order');
+      router.push('/(auth)/login');
+    }
+  }, [authLoading, isSignedIn, id, router]);
 
   useEffect(() => {
     let isMounted = true;
@@ -61,7 +77,7 @@ export default function BulkOrderDetailsScreen() {
       const uid = auth().currentUser?.uid;
       if (uid) {
         try {
-          const userDoc = await firestore().collection('users').doc(uid).get();
+          const userDoc = await firestore().collection('Users').doc(uid).get();
           if (isMounted && userDoc.exists) {
             const data = userDoc.data();
             setCurrentUsername(data?.display_name || 'Unknown');
@@ -113,94 +129,62 @@ export default function BulkOrderDetailsScreen() {
       const finalPurchaserPhone = rawUserPhone.startsWith('0') ? `+251${rawUserPhone.slice(1)}` : rawUserPhone;
       const formattedAddressString = `${shippingInfo?.city || 'Addis Ababa'} (${shippingInfo?.areaName || ''})`.trim();
 
-      const shippingAddressObject = {
-        address: formattedAddressString
-      };
-
-      const sharedFromTag = 'bulk_order';
-
-      const timestamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-      const randomSeed = Math.floor(1000 + Math.random() * 9000);
-      const generatedOrderNumber = `ORD-${timestamp}-${randomSeed}`;
-      const generatedTxRef = `TX-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
-
       const uid = (typeof auth !== 'undefined' && auth && auth()) ? auth().currentUser?.uid : null;
-
-      const { error: dbError } = await supabase
-        .from('orders')
-        .insert([
-          {
-            order_number: generatedOrderNumber,
-            client_id: uid || null,
-            status: 'pending',
-            subtotal: subtotal.toFixed(2),
-            tax_amount: '0.00',
-            shipping_amount: logistics.toFixed(2),
-            discount_amount: '0.00',
-            total_amount: estimatedTotal.toFixed(2),
-            shipping_address: shippingAddressObject,
-            purchaser_address: shippingAddressObject,
-            shared_from: sharedFromTag,
-            tx_ref: generatedTxRef,
-            dantel_profit: '0.00',
-            product_commission: null,
-            product_price: unitPrice.toFixed(2),
-            affiliate_name: null,
-            affiliate_phone_number: null,
-            product_id: selectedProduct.id,
-            product_image: selectedProduct.product_image || '',
-            quantity: quantity.toString(),
-            purchaser_name: finalPurchaserName,
-            purchaser_phone_number: finalPurchaserPhone,
-            data_source: 'supabase'
-          }
-        ]);
-
-      if (dbError) {
-        console.error("Database schema alignment exception details:", dbError);
-        throw dbError;
+      if (!uid) {
+        alert('Please sign in to continue.');
+        return;
       }
 
-      const nameParts = finalPurchaserName.split(/\s+/);
-      const firstNamePayload = nameParts[0] || 'Dantel';
-      const lastNamePayload = nameParts.slice(1).join(' ') || 'Customer';
-      const userEmail = (typeof auth !== 'undefined' && auth && auth()) ? auth().currentUser?.email : 'customer@dantel.org';
-      const advancePaymentAmount = estimatedTotal * 0.25;
-
-      const response = await fetch('https://api.chapa.co/v1/transaction/initialize', {
-        method: 'POST',
-        headers: {
-          'Authorization': 'Bearer CHASECK-37vDeE44xN4ArCAy4Ugsdzp3TP8EdO9q',
-          'Content-Type': 'application/json',
+      const payment = await commerceApi.post<{ id: string; checkout_url: string | null }>('payment/init', {
+        kind: 'bulk',
+        input: {
+          product_id: selectedProduct.id,
+          quantity,
+          shipping: {
+            name: finalPurchaserName,
+            phone: finalPurchaserPhone,
+            address: formattedAddressString,
+            city: shippingInfo?.city || 'Addis Ababa',
+            subcity: '',
+          },
+          delivery_method: 'standard',
+          warranty: enterpriseWarranty,
         },
-        body: JSON.stringify({
-          amount: advancePaymentAmount.toFixed(2),
-          currency: 'ETB',
-          email: userEmail || 'customer@dantel.org',
-          first_name: firstNamePayload,
-          last_name: lastNamePayload,
-          tx_ref: generatedTxRef,
-          return_url: 'https://dantel.org/confimedpayment',
-          customization: {
-            title: 'Dantel Order',
-            description: 'Dantel Bulk Order Checkout'
-          }
-        }),
+        idempotency_key: `bulk-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
       });
-
-      const resData = await response.json();
-      if (resData.status === 'success' && resData.data?.checkout_url) {
-        setChapaUrl(resData.data.checkout_url);
-        setShowWebView(true);
-      } else {
-        const errorMsg = typeof resData.message === 'object' ? JSON.stringify(resData.message) : resData.message;
-        alert('Gateway Error: ' + (errorMsg || 'Payment initialization failure'));
-      }
+      if (!payment.checkout_url) throw new Error('Payment is being prepared. Please try again in a moment.');
+      setPaymentId(payment.id);
+      setChapaUrl(payment.checkout_url);
+      setShowWebView(true);
     } catch (err: any) {
       alert(`Order Processing Failed: ${err.message}`);
     } finally {
       setLoading(false);
     }
+  };
+
+  const finishPayment = async () => {
+    if (!paymentId) {
+      setShowSuccess(true);
+      return;
+    }
+    for (let attempt = 0; attempt < 4; attempt++) {
+      try {
+        const state = await commerceApi.post<{ status: string }>('payment/status', { id: paymentId });
+        if (state.status === 'verified') {
+          setShowSuccess(true);
+          return;
+        }
+        if (state.status === 'failed' || state.status === 'refunded') {
+          alert('Payment was not completed. No charge was confirmed.');
+          return;
+        }
+      } catch {
+        // keep polling: the provider may still be finalising
+      }
+      await new Promise((resolve) => setTimeout(resolve, 2500));
+    }
+    alert('We are still confirming your payment. Your order will appear once it is verified.');
   };
 
   const handlePayNow = () => {
@@ -216,11 +200,11 @@ export default function BulkOrderDetailsScreen() {
   };
 
   return (
-    <View style={styles.wrapper}>
+    <View style={[styles.wrapper, { backgroundColor: theme?.background || '#F8FAFC' }]}>
       <Modal visible={showWebView} animationType="slide">
         <SafeAreaView style={{ flex: 1 }}>
           <View style={{ height: 50, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 15 }}>
-            <TouchableOpacity onPress={() => setShowWebView(false)}>
+            <TouchableOpacity onPress={() => { setShowWebView(false); finishPayment(); }}>
               <Text style={{ fontWeight: 'bold' }}>Close</Text>
             </TouchableOpacity>
           </View>
@@ -228,9 +212,9 @@ export default function BulkOrderDetailsScreen() {
             <WebView
               source={{ uri: chapaUrl }}
               onNavigationStateChange={(nav) => {
-                if (nav.url.includes('confimedpayment')) {
+                if (nav.url.includes('confimedpayment') || nav.url.includes('/api/payments/return')) {
                   setShowWebView(false);
-                  setShowSuccess(true);
+                  finishPayment();
                 }
               }}
             />
@@ -238,115 +222,115 @@ export default function BulkOrderDetailsScreen() {
         </SafeAreaView>
       </Modal>
 
-      <SafeAreaView edges={['top']} style={{ backgroundColor: '#FFFFFF' }}>
-        <View style={styles.header}>
+      <SafeAreaView edges={['top']} style={{ backgroundColor: theme?.surface || '#FFFFFF' }}>
+        <View style={[styles.header, { backgroundColor: theme?.surface || '#FFFFFF' }]}>
           <TouchableOpacity onPress={() => goBack()} style={styles.iconBtn}>
-            <Ionicons name="arrow-back" size={24} color="#0F172A" />
+            <Ionicons name="arrow-back" size={24} color={theme?.onSurface || '#0F172A'} />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>Order Details</Text>
+          <Text style={[styles.headerTitle, { color: theme?.onSurface || '#0F172A' }]}>Order Details</Text>
           <TouchableOpacity style={styles.iconBtn}>
-            <Ionicons name="cart-outline" size={24} color="#0F172A" />
+            <Ionicons name="cart-outline" size={24} color={theme?.onSurface || '#0F172A'} />
           </TouchableOpacity>
         </View>
       </SafeAreaView>
 
       <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
-        <Image source={{ uri: selectedProduct.product_image }} style={styles.productImage} />
+        <Image source={{ uri: selectedProduct.product_image }} style={[styles.productImage, { backgroundColor: theme?.surfaceContainerHigh || '#E2E2E5' }]} />
 
         <View style={styles.productInfo}>
-          <Text style={styles.category}>{selectedProduct.product_category || 'PROFESSIONAL ELECTRONICS'}</Text>
-          <Text style={styles.title}>{selectedProduct.product_name}</Text>
-          <Text style={styles.description}>
+          <Text style={[styles.category, { color: theme?.primary || '#0D3859' }]}>{selectedProduct.product_category || 'PROFESSIONAL ELECTRONICS'}</Text>
+          <Text style={[styles.title, { color: theme?.onSurface || '#0F172A' }]}>{selectedProduct.product_name}</Text>
+          <Text style={[styles.description, { color: theme?.onSurfaceVariant || '#4A5568' }]}>
             {detailedProduct?.product_descr ||
               (selectedProduct as any).product_description ||
               'Designed for high-volume enterprise creative teams. Weather-sealed magnesium alloy chassis with integrated 8K processing capabilities.'}
           </Text>
         </View>
 
-        <View style={styles.configureSection}>
-          <Text style={styles.sectionHeading}>CONFIGURE ORDER</Text>
-          <Text style={styles.label}>TOTAL QUANTITY (UNITS)</Text>
+        <View style={[styles.configureSection, { backgroundColor: theme?.surface || '#FFFFFF' }]}>
+          <Text style={[styles.sectionHeading, { color: theme?.onSurface || '#0F172A' }]}>CONFIGURE ORDER</Text>
+          <Text style={[styles.label, { color: theme?.outline || '#64748B' }]}>TOTAL QUANTITY (UNITS)</Text>
 
           <View style={styles.quantityRow}>
-            <TouchableOpacity style={styles.qtyBtn} onPress={decrementQuantity}>
-              <Text style={styles.qtyBtnText}>-</Text>
+            <TouchableOpacity style={[styles.qtyBtn, { borderColor: theme?.outlineVariant || '#E2E8F0' }]} onPress={decrementQuantity}>
+              <Text style={[styles.qtyBtnText, { color: theme?.onSurface || '#0F172A' }]}>-</Text>
             </TouchableOpacity>
-            <View style={styles.qtyValueContainer}>
-              <Text style={styles.qtyValue}>{quantity}</Text>
+            <View style={[styles.qtyValueContainer, { borderColor: theme?.outlineVariant || '#E2E8F0' }]}>
+              <Text style={[styles.qtyValue, { color: theme?.onSurface || '#0F172A' }]}>{quantity}</Text>
             </View>
-            <TouchableOpacity style={styles.qtyBtn} onPress={incrementQuantity}>
-              <Text style={styles.qtyBtnText}>+</Text>
+            <TouchableOpacity style={[styles.qtyBtn, { borderColor: theme?.outlineVariant || '#E2E8F0' }]} onPress={incrementQuantity}>
+              <Text style={[styles.qtyBtnText, { color: theme?.onSurface || '#0F172A' }]}>+</Text>
             </TouchableOpacity>
           </View>
 
           <View style={styles.moqInfo}>
-            <Ionicons name="information-circle-outline" size={16} color="#4A5568" />
-            <Text style={styles.moqText}>MOQ is {MOQ} units. Orders above 200 units qualify for 5% discount.</Text>
+            <Ionicons name="information-circle-outline" size={16} color={theme?.onSurfaceVariant || '#4A5568'} />
+            <Text style={[styles.moqText, { color: theme?.onSurfaceVariant || '#4A5568' }]}>MOQ is {MOQ} units. Orders above 200 units qualify for 5% discount.</Text>
           </View>
 
           <TouchableOpacity style={styles.checkboxRow} onPress={() => setStandardPackaging(!standardPackaging)} activeOpacity={0.8}>
-            <MaterialCommunityIcons name={standardPackaging ? "checkbox-marked-circle" : "circle-outline"} size={22} color={standardPackaging ? "#0D3859" : "#CBD5E1"} />
-            <Text style={styles.checkboxLabel}>Standard Export Packaging</Text>
+            <MaterialCommunityIcons name={standardPackaging ? "checkbox-marked-circle" : "circle-outline"} size={22} color={standardPackaging ? (theme?.primary || '#0D3859') : (theme?.outlineVariant || '#CBD5E1')} />
+            <Text style={[styles.checkboxLabel, { color: theme?.onSurfaceVariant || '#334155' }]}>Standard Export Packaging</Text>
           </TouchableOpacity>
 
           <TouchableOpacity style={styles.checkboxRow} onPress={() => setEnterpriseWarranty(!enterpriseWarranty)} activeOpacity={0.8}>
-            <MaterialCommunityIcons name={enterpriseWarranty ? "checkbox-marked-circle" : "circle-outline"} size={22} color={enterpriseWarranty ? "#0D3859" : "#CBD5E1"} />
-            <Text style={styles.checkboxLabel}>Enterprise Warranty (+Br 12/unit)</Text>
+            <MaterialCommunityIcons name={enterpriseWarranty ? "checkbox-marked-circle" : "circle-outline"} size={22} color={enterpriseWarranty ? (theme?.primary || '#0D3859') : (theme?.outlineVariant || '#CBD5E1')} />
+            <Text style={[styles.checkboxLabel, { color: theme?.onSurfaceVariant || '#334155' }]}>Enterprise Warranty (+Br 12/unit)</Text>
           </TouchableOpacity>
         </View>
 
-        <View style={styles.pricingSummary}>
-          <Text style={styles.sectionHeading}>PRICING SUMMARY</Text>
+        <View style={[styles.pricingSummary, { backgroundColor: theme?.surfaceContainerHigh || '#F1F5F9' }]}>
+          <Text style={[styles.sectionHeading, { color: theme?.onSurface || '#0F172A' }]}>PRICING SUMMARY</Text>
 
           <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Units</Text>
-            <Text style={styles.summaryValue}>{quantity}</Text>
+            <Text style={[styles.summaryLabel, { color: theme?.onSurfaceVariant || '#4A5568' }]}>Units</Text>
+            <Text style={[styles.summaryValue, { color: theme?.onSurface || '#0F172A' }]}>{quantity}</Text>
           </View>
           <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Unit Price</Text>
-            <Text style={styles.summaryValue}>Br {unitPrice.toLocaleString()}</Text>
+            <Text style={[styles.summaryLabel, { color: theme?.onSurfaceVariant || '#4A5568' }]}>Unit Price</Text>
+            <Text style={[styles.summaryValue, { color: theme?.onSurface || '#0F172A' }]}>Br {unitPrice.toLocaleString()}</Text>
           </View>
           <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Logistics</Text>
-            <Text style={styles.summaryValue}>Br {logistics.toLocaleString()}</Text>
+            <Text style={[styles.summaryLabel, { color: theme?.onSurfaceVariant || '#4A5568' }]}>Logistics</Text>
+            <Text style={[styles.summaryValue, { color: theme?.onSurface || '#0F172A' }]}>Br {logistics.toLocaleString()}</Text>
           </View>
 
-          <View style={styles.totalRow}>
+          <View style={[styles.totalRow, { borderTopColor: theme?.outlineVariant || '#E2E8F0' }]}>
             <View>
-              <Text style={styles.totalLabel}>ESTIMATED TOTAL</Text>
-              <Text style={styles.totalAmount}>Br {estimatedTotal.toLocaleString()}</Text>
+              <Text style={[styles.totalLabel, { color: theme?.outline || '#64748B' }]}>ESTIMATED TOTAL</Text>
+              <Text style={[styles.totalAmount, { color: theme?.primary || '#0D3859' }]}>Br {estimatedTotal.toLocaleString()}</Text>
             </View>
-            <Text style={styles.exclVat}>EXCL. VAT</Text>
+            <Text style={[styles.exclVat, { color: theme?.outline || '#64748B' }]}>EXCL. VAT</Text>
           </View>
         </View>
 
         <View style={styles.featuresGrid}>
           <View style={styles.featureCardWrap}>
-            <View style={styles.featureCard}>
-              <Ionicons name="flash-outline" size={20} color="#0D3859" style={styles.featureIcon} />
-              <Text style={styles.featureTitle}>Fast Shipping</Text>
-              <Text style={styles.featureText}>Global air freight within 7-10 days.</Text>
+            <View style={[styles.featureCard, { backgroundColor: theme?.surface || '#FFFFFF' }]}>
+              <Ionicons name="flash-outline" size={20} color={theme?.primary || '#0D3859'} style={styles.featureIcon} />
+              <Text style={[styles.featureTitle, { color: theme?.onSurface || '#0F172A' }]}>Fast Shipping</Text>
+              <Text style={[styles.featureText, { color: theme?.outline || '#64748B' }]}>Global air freight within 7-10 days.</Text>
             </View>
           </View>
           <View style={styles.featureCardWrap}>
-            <View style={styles.featureCard}>
-              <Ionicons name="shield-checkmark-outline" size={20} color="#0D3859" style={styles.featureIcon} />
-              <Text style={styles.featureTitle}>Quality Check</Text>
-              <Text style={styles.featureText}>Inspection report on request.</Text>
+            <View style={[styles.featureCard, { backgroundColor: theme?.surface || '#FFFFFF' }]}>
+              <Ionicons name="shield-checkmark-outline" size={20} color={theme?.primary || '#0D3859'} style={styles.featureIcon} />
+              <Text style={[styles.featureTitle, { color: theme?.onSurface || '#0F172A' }]}>Quality Check</Text>
+              <Text style={[styles.featureText, { color: theme?.outline || '#64748B' }]}>Inspection report on request.</Text>
             </View>
           </View>
           <View style={styles.featureCardWrap}>
-            <View style={styles.featureCard}>
-              <Ionicons name="lock-closed-outline" size={20} color="#0D3859" style={styles.featureIcon} />
-              <Text style={styles.featureTitle}>Safe Escrow</Text>
-              <Text style={styles.featureText}>Protected payment release.</Text>
+            <View style={[styles.featureCard, { backgroundColor: theme?.surface || '#FFFFFF' }]}>
+              <Ionicons name="lock-closed-outline" size={20} color={theme?.primary || '#0D3859'} style={styles.featureIcon} />
+              <Text style={[styles.featureTitle, { color: theme?.onSurface || '#0F172A' }]}>Safe Escrow</Text>
+              <Text style={[styles.featureText, { color: theme?.outline || '#64748B' }]}>Protected payment release.</Text>
             </View>
           </View>
           <View style={styles.featureCardWrap}>
-            <View style={styles.featureCard}>
-              <Ionicons name="headset-outline" size={20} color="#0D3859" style={styles.featureIcon} />
-              <Text style={styles.featureTitle}>Direct Support</Text>
-              <Text style={styles.featureText}>Assigned account manager.</Text>
+            <View style={[styles.featureCard, { backgroundColor: theme?.surface || '#FFFFFF' }]}>
+              <Ionicons name="headset-outline" size={20} color={theme?.primary || '#0D3859'} style={styles.featureIcon} />
+              <Text style={[styles.featureTitle, { color: theme?.onSurface || '#0F172A' }]}>Direct Support</Text>
+              <Text style={[styles.featureText, { color: theme?.outline || '#64748B' }]}>Assigned account manager.</Text>
             </View>
           </View>
         </View>
@@ -354,17 +338,17 @@ export default function BulkOrderDetailsScreen() {
         <View style={{ height: 100 }} />
       </ScrollView>
 
-      <SafeAreaView edges={['bottom']} style={styles.bottomBar}>
+      <SafeAreaView edges={['bottom']} style={[styles.bottomBar, { backgroundColor: theme?.surface || '#FFFFFF', borderTopColor: theme?.outlineVariant || '#E2E8F0' }]}>
         <View style={styles.bottomBarContent}>
-          <TouchableOpacity style={styles.contactBtn} onPress={triggerCallSupport}>
-            <Ionicons name="chatbubble-ellipses-outline" size={18} color="#0F172A" />
-            <Text style={styles.contactBtnText}>Contact Seller</Text>
+          <TouchableOpacity style={[styles.contactBtn, { borderColor: theme?.outlineVariant || '#CBD5E1' }]} onPress={triggerCallSupport}>
+            <Ionicons name="chatbubble-ellipses-outline" size={18} color={theme?.onSurface || '#0F172A'} />
+            <Text style={[styles.contactBtnText, { color: theme?.onSurface || '#0F172A' }]}>Contact Seller</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.payBtn} onPress={handlePayNow} disabled={loading}>
-            {loading ? <ActivityIndicator color="#FFF" /> : (
+          <TouchableOpacity style={[styles.payBtn, { backgroundColor: theme?.primary || '#0D3859' }]} onPress={handlePayNow} disabled={loading}>
+            {loading ? <ActivityIndicator color={theme?.onPrimary || '#FFF'} /> : (
               <>
-                <Ionicons name="card-outline" size={18} color="#FFFFFF" />
-                <Text style={styles.payBtnText}>Pay Now</Text>
+                <Ionicons name="card-outline" size={18} color={theme?.onPrimary || '#FFFFFF'} />
+                <Text style={[styles.payBtnText, { color: theme?.onPrimary || '#FFFFFF' }]}>Pay Now</Text>
               </>
             )}
           </TouchableOpacity>
@@ -373,10 +357,10 @@ export default function BulkOrderDetailsScreen() {
 
       <Modal visible={showSuccess} animationType="fade" transparent={true}>
         <View style={styles.modalBackdrop}>
-          <View style={[styles.pickerModalSheet, { padding: 24, alignItems: 'center', height: 'auto', borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingBottom: Math.max(insets.bottom, 24) }]}>
+          <View style={[styles.pickerModalSheet, { backgroundColor: theme?.surface || '#FFFFFF', padding: 24, alignItems: 'center', height: 'auto', borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingBottom: Math.max(insets.bottom, 24) }]}>
             <Ionicons name="checkmark-circle" size={54} color="#22C55E" style={{ marginBottom: 14 }} />
-            <Text style={{ fontSize: 18, fontWeight: '800', color: '#0F172A', marginBottom: 6 }}>{t('order_successfully_delivered')}</Text>
-            <Text style={{ fontSize: 14, color: '#64748B', textAlign: 'center', marginBottom: 24 }}>
+            <Text style={{ fontSize: 18, fontWeight: '800', color: theme?.onSurface || '#0F172A', marginBottom: 6 }}>{t('order_successfully_delivered')}</Text>
+            <Text style={{ fontSize: 14, color: theme?.outline || '#64748B', textAlign: 'center', marginBottom: 24 }}>
               Your bulk order has been successfully processed.
             </Text>
 
@@ -390,14 +374,14 @@ export default function BulkOrderDetailsScreen() {
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.payBtn, { width: '100%', backgroundColor: '#F1F5F9', borderWidth: 1, borderColor: '#E2E8F0' }]}
+              style={[styles.payBtn, { width: '100%', backgroundColor: theme?.surfaceContainerHigh || '#F1F5F9', borderWidth: 1, borderColor: theme?.outlineVariant || '#E2E8F0' }]}
               onPress={() => {
                 setShowSuccess(false);
                 goBack();
               }}
               activeOpacity={0.8}
             >
-              <Text style={[styles.payBtnText, { color: '#0F172A' }]}>{t('close')}</Text>
+              <Text style={[styles.payBtnText, { color: theme?.onSurface || '#0F172A' }]}>{t('close')}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -405,21 +389,21 @@ export default function BulkOrderDetailsScreen() {
 
       <Modal visible={showAdvanceSheet} animationType="slide" transparent={true}>
         <View style={styles.modalBackdrop}>
-          <SafeAreaView edges={['bottom']} style={[styles.pickerModalSheet, { padding: 24, alignItems: 'center', alignSelf: 'stretch', height: 'auto', borderTopLeftRadius: 24, borderTopRightRadius: 24 }]}>
-            <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: '#CBD5E1', marginBottom: 24 }} />
-            <Ionicons name="information-circle" size={48} color="#0D3859" style={{ marginBottom: 16 }} />
-            <Text style={{ fontSize: 20, fontWeight: '800', color: '#0F172A', marginBottom: 12, textAlign: 'center' }}>
+          <SafeAreaView edges={['bottom']} style={[styles.pickerModalSheet, { backgroundColor: theme?.surface || '#FFFFFF', padding: 24, alignItems: 'center', alignSelf: 'stretch', height: 'auto', borderTopLeftRadius: 24, borderTopRightRadius: 24 }]}>
+            <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: theme?.outlineVariant || '#CBD5E1', marginBottom: 24 }} />
+            <Ionicons name="information-circle" size={48} color={theme?.primary || '#0D3859'} style={{ marginBottom: 16 }} />
+            <Text style={{ fontSize: 20, fontWeight: '800', color: theme?.onSurface || '#0F172A', marginBottom: 12, textAlign: 'center' }}>
               Advance Payment
             </Text>
-            <Text style={{ fontSize: 24, fontWeight: '700', color: '#0D3859', marginBottom: 16 }}>
+            <Text style={{ fontSize: 24, fontWeight: '700', color: theme?.primary || '#0D3859', marginBottom: 16 }}>
               {t('birr')} {(estimatedTotal * 0.25).toLocaleString()}
             </Text>
-            <Text style={{ fontSize: 14, color: '#64748B', textAlign: 'center', marginBottom: 32, lineHeight: 22 }}>
+            <Text style={{ fontSize: 14, color: theme?.outline || '#64748B', textAlign: 'center', marginBottom: 32, lineHeight: 22 }}>
               You will pay this as advance and when the product arrived you will pay the rest of the payment up on delivery if the product is not like what you expected we will refund the total payment .
             </Text>
             
             <TouchableOpacity
-              style={[styles.payBtn, { width: '100%', marginBottom: 16 }]}
+              style={[styles.payBtn, { width: '100%', marginBottom: 16, backgroundColor: theme?.primary || '#0D3859' }]}
               onPress={() => {
                 setShowAdvanceSheet(false);
                 proceedWithOrder();
@@ -427,13 +411,13 @@ export default function BulkOrderDetailsScreen() {
               disabled={loading}
               activeOpacity={0.8}
             >
-              {loading ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.payBtnText}>{t('pay_now')}</Text>}
+              {loading ? <ActivityIndicator color={theme?.onPrimary || '#FFFFFF'} /> : <Text style={[styles.payBtnText, { color: theme?.onPrimary || '#FFFFFF' }]}>{t('pay_now')}</Text>}
             </TouchableOpacity>
             
             <TouchableOpacity
               onPress={() => setShowAdvanceSheet(false)}
             >
-              <Text style={{ fontSize: 14, color: '#64748B', fontWeight: '600' }}>Cancel</Text>
+              <Text style={{ fontSize: 14, color: theme?.outline || '#64748B', fontWeight: '600' }}>Cancel</Text>
             </TouchableOpacity>
           </SafeAreaView>
         </View>
@@ -443,9 +427,6 @@ export default function BulkOrderDetailsScreen() {
         <ShippingBottomSheet
           onClose={() => {
             setShowShippingSheet(false);
-            // We can optionally trigger checkout immediately if they saved, but 
-            // the user will naturally press Pay Now again, which is a safer pattern
-            // if we want to ensure context state has updated fully.
           }}
         />
       )}

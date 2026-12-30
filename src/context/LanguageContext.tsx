@@ -11,7 +11,7 @@ interface LanguageContextType {
 const LanguageContext = createContext<LanguageContextType | undefined>(undefined);
 
 export const LanguageProvider = ({ children }: { children: React.ReactNode }) => {
-  const [language, setLanguage] = useState<Language>('eng');
+  const [language, setLanguage] = useState<Language>('amha');
 
   useEffect(() => {
     const loadLanguage = async () => {

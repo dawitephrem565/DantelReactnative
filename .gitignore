@@ -41,3 +41,9 @@ example
 # generated native folders
 /ios
 /android
+
+# local env + temp artifacts
+.env
+.expo-ios-check/
+expo-web.log
+_gen_qr*.cjs

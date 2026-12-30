@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
     SafeAreaView,
@@ -16,6 +17,7 @@ export default function MyStorefrontScreen() {
     const router = useRouter();
     const theme = useTheme();
     const { storeId, ownerId } = useLocalSearchParams<{ storeId: string; ownerId: string }>();
+    const storeIds = useMemo(() => storeId ? [storeId] : [], [storeId]);
 
     return (
         <SafeAreaView style={[styles.safeAreaFrame, { backgroundColor: theme.background }]}>
@@ -35,7 +37,7 @@ export default function MyStorefrontScreen() {
 
             {/* Store Dashboard Full Screen Wrapper Content View */}
             <View style={styles.contentContainer}>
-                <StoreDashboardScreen storeId={storeId || ''} ownerId={ownerId || ''} />
+                <StoreDashboardScreen storeId={storeId || ''} storeIds={storeIds} ownerId={ownerId || ''} />
             </View>
         </SafeAreaView>
     );

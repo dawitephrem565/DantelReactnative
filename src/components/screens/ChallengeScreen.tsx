@@ -1,4 +1,5 @@
 import { Shapes, Spacing, Typography } from '@/constants/theme';
+import { ADDIS_SUBCITIES, ETHIOPIAN_CITIES } from '@/constants/locations';
 import { useAuth } from '@/context/AuthContext';
 import { useLanguage } from '@/context/LanguageContext';
 import { useNavigation } from '@/context/NavigationContext';
@@ -22,36 +23,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ShareBottomSheet } from '../ui/ShareBottomSheet';
 
-const ETHIOPIAN_CITIES = [
-  { label: 'Addis Ababa', value: 'addis_ababa', hasSubCities: true },
-  { label: 'Adama (Nazret)', value: 'adama', hasSubCities: false },
-  { label: 'Hawassa', value: 'hawassa', hasSubCities: false },
-  { label: 'Bahir Dar', value: 'bahir_dar', hasSubCities: false },
-  { label: 'Dire Dawa', value: 'dire_dawa', hasSubCities: false },
-  { label: 'Mekelle', value: 'mekelle', hasSubCities: false },
-  { label: 'Gondar', value: 'gondar', hasSubCities: false },
-  { label: 'Dessie', value: 'dessie', hasSubCities: false },
-  { label: 'Jimma', value: 'jimma', hasSubCities: false },
-  { label: 'Sodo', value: 'sodo', hasSubCities: false },
-  { label: 'Arba Minch', value: 'arba_minch', hasSubCities: false }
-];
-
 const API_BASE = 'https://dantel.org/mobileapi/newproductapi?from=challenge';
 const PAGE_LIMIT = 10;
-
-const ADDIS_SUBCITIES = [
-  { label: 'Bole', value: 'bole' },
-  { label: 'Kirkos', value: 'kirkos' },
-  { label: 'Yeka', value: 'yeka' },
-  { label: 'Nifas Silk-Lafto', value: 'nifas_silk_lafto' },
-  { label: 'Arada', value: 'arada' },
-  { label: 'Lideta', value: 'lideta' },
-  { label: 'Addis Ketema', value: 'addis_ketema' },
-  { label: 'Gullele', value: 'gullele' },
-  { label: 'Kolfe Keraniyo', value: 'kolfe_keraniyo' },
-  { label: 'Akaki Kality', value: 'akaki_kality' },
-  { label: 'Lemi Kura', value: 'lemi_kura' }
-];
 
 const GOAL_CARDS = [
   { id: 'house_rent', icon: 'home-outline', title: 'House Rent', subtitle: 'Annual stability' },
@@ -59,8 +32,6 @@ const GOAL_CARDS = [
   { id: 'school_fees', icon: 'school-outline', title: 'School Fees', subtitle: 'Future investment' },
   { id: 'transport', icon: 'car-outline', title: 'Transport', subtitle: 'Commute stability' },
 ];
-
-
 
 interface CustomSliderProps {
   min: number;
@@ -92,16 +63,16 @@ const CustomSlider = ({ min, max, value, onValueChange, theme }: CustomSliderPro
       onResponderMove={handleTouch}
       onResponderGrant={handleTouch}
     >
-      <View pointerEvents="none" style={[styles.sliderTrack, { backgroundColor: theme?.surfaceContainerHighest }]}>
-        <View style={[styles.sliderFill, { width: `${percentage * 100}%`, backgroundColor: theme?.primary }]} />
+      <View pointerEvents="none" style={[styles.sliderTrack, { backgroundColor: theme?.surfaceContainerHighest || '#e2e2e5' }]}>
+        <View style={[styles.sliderFill, { width: `${percentage * 100}%`, backgroundColor: theme?.primary || '#155EEF' }]} />
       </View>
       <View
         pointerEvents="none"
         style={[
           styles.sliderThumb,
           {
-            left: width * percentage - 12,
-            backgroundColor: theme?.primary,
+            left: width * percentage - 14,
+            backgroundColor: theme?.primary || '#155EEF',
           }
         ]}
       />
@@ -185,7 +156,6 @@ export default function ChallengeScreen() {
         .maybeSingle();
 
       if (data) {
-        // Map real view columns: earned_amount, orders_sold, progress_percent
         setActiveGoal({
           ...data,
           target_amount: Number(data.target_amount || 0),
@@ -414,7 +384,7 @@ export default function ChallengeScreen() {
   const renderDropdownItem = ({ item }: { item: any }) => (
     <TouchableOpacity
       activeOpacity={0.7}
-      style={styles.dropdownModalItem}
+      style={[styles.dropdownItem, { borderBottomColor: theme?.outlineVariant || '#e2e2e5' }]}
       onPress={() => {
         if (dropdownType === 'city') {
           setSelectedCity(item);
@@ -425,98 +395,102 @@ export default function ChallengeScreen() {
         setDropdownType(null);
       }}
     >
-      <Text style={styles.dropdownModalItemText}>{item.label}</Text>
-      <Ionicons name="chevron-forward-outline" size={16} color="#7e7e7e" />
+      <Text style={[styles.dropdownItemText, { color: theme?.onSurface || '#1a1c1e' }]}>{item.label}</Text>
+      <Ionicons name="chevron-forward-outline" size={16} color={theme?.outline || '#717880'} />
     </TouchableOpacity>
   );
 
   if (loading) {
     return (
-      <View style={[styles.mainWrapper, { backgroundColor: theme?.surface, justifyContent: 'center', alignItems: 'center' }]}>
-        <ActivityIndicator size="large" color={theme?.primary} />
+      <View style={[styles.wrapper, { backgroundColor: theme?.surface || '#f9f9fc', justifyContent: 'center', alignItems: 'center' }]}>
+        <ActivityIndicator size="large" color={theme?.primary || '#155EEF'} />
       </View>
     );
   }
 
-  // STATE 3: PRODUCT DETAILS PAGE VIEW
+  // STATE 3: PRODUCT DETAILS
   if (selectedProduct) {
     return (
-      <SafeAreaView style={[styles.mainWrapper, { backgroundColor: '#fcfcfc' }]}>
-        <View style={styles.detailsHeader}>
+      <SafeAreaView style={[styles.wrapper, { backgroundColor: theme?.surface || '#f9f9fc' }]}>
+        <View style={[styles.detailHeader, { backgroundColor: theme?.surface || '#ffffff', borderBottomColor: theme?.outlineVariant || '#e2e2e5' }]}>
           <TouchableOpacity onPress={() => setSelectedProduct(null)} hitSlop={12}>
-            <Ionicons name="arrow-back" size={24} color="#002f4c" />
+            <Ionicons name="arrow-back" size={24} color={theme?.onSurface || '#1a1c1e'} />
           </TouchableOpacity>
-          <Text style={styles.detailsHeaderTitle}>Product Details</Text>
+          <Text style={[styles.detailHeaderTitle, { color: theme?.onSurface || '#1a1c1e' }]}>Product Details</Text>
           <TouchableOpacity hitSlop={12} onPress={() => setShareSheetVisible(true)}>
-            <Ionicons name="share-outline" size={24} color="#002f4c" />
+            <Ionicons name="share-outline" size={24} color={theme?.onSurface || '#1a1c1e'} />
           </TouchableOpacity>
         </View>
 
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
-          <View style={styles.detailsImageFrame}>
-            <Image source={{ uri: selectedProduct.product_image }} style={styles.detailsHeroImage} />
-            <View style={styles.carouselDotsContainer}>
-              <View style={[styles.carouselDot, styles.carouselDotActive]} />
-              <View style={styles.carouselDot} />
-              <View style={styles.carouselDot} />
-              <View style={styles.carouselDot} />
+          <View style={styles.detailImageWrap}>
+            <Image source={{ uri: selectedProduct.product_image }} style={styles.detailImage} />
+            <View style={styles.detailDots}>
+              <View style={[styles.detailDot, styles.detailDotActive]} />
+              <View style={[styles.detailDot, { backgroundColor: theme?.outlineVariant || '#c0c7d0' }]} />
+              <View style={[styles.detailDot, { backgroundColor: theme?.outlineVariant || '#c0c7d0' }]} />
+              <View style={[styles.detailDot, { backgroundColor: theme?.outlineVariant || '#c0c7d0' }]} />
             </View>
           </View>
 
-          <View style={styles.detailsMetadataBlock}>
-            <Text style={styles.detailsCategoryText}>
+          <View style={styles.detailBody}>
+            <Text style={[styles.detailCategory, { color: theme?.outline || '#717880' }]}>
               {selectedProduct.product_category || 'HERITAGE COLLECTION'}
             </Text>
-            <Text style={styles.detailsProductNameText}>
+            <Text style={[styles.detailName, { color: theme?.onSurface || '#1a1c1e' }]}>
               {selectedProduct.product_name}
             </Text>
 
-            <View style={styles.luxeSplitInfoBox}>
-              <View style={styles.splitBoxSection}>
-                <Text style={styles.splitBoxLabel}>RESELL PRICE</Text>
-                <Text style={styles.splitBoxValue}>{Number(selectedProduct.product_price).toLocaleString()} ETB</Text>
+            <View style={[styles.detailPricingCard, { backgroundColor: theme?.primary || '#155EEF' }]}>
+              <View style={styles.detailPricingCol}>
+                <Text style={styles.detailPricingLabel}>RESELL PRICE</Text>
+                <Text style={styles.detailPricingValue}>{Number(selectedProduct.product_price).toLocaleString()} ETB</Text>
               </View>
-              <View style={[styles.splitBoxSection, { borderLeftWidth: 1, borderLeftColor: 'rgba(255,255,255,0.2)' }]}>
-                <Text style={styles.splitBoxLabel}>YOUR COMMISSION</Text>
-                <Text style={styles.splitBoxValue}>{selectedProduct.commission} ETB</Text>
+              <View style={[styles.detailPricingDivider, { backgroundColor: 'rgba(255,255,255,0.2)' }]} />
+              <View style={styles.detailPricingCol}>
+                <Text style={styles.detailPricingLabel}>YOUR COMMISSION</Text>
+                <Text style={styles.detailPricingValue}>{selectedProduct.commission} ETB</Text>
               </View>
             </View>
 
-            <Text style={styles.productDescHeader}>Product Description</Text>
-            <Text style={styles.productDescBody}>
+            <Text style={[styles.detailSectionTitle, { color: theme?.onSurface || '#1a1c1e' }]}>Product Description</Text>
+            <Text style={[styles.detailDesc, { color: theme?.onSurfaceVariant || '#41474f' }]}>
               {selectedProduct.description || 'Premium meticulously engineered design curated for stability and modern layout scaling operations.'}
             </Text>
 
-            <View style={styles.badgeRowElement}>
-              <Feather name="check-circle" size={14} color="#4a4a4a" />
-              <Text style={styles.badgeText}>Authenticity Guaranteed</Text>
-            </View>
-            <View style={styles.badgeRowElement}>
-              <Feather name="truck" size={14} color="#4a4a4a" />
-              <Text style={styles.badgeText}>Free Delivery</Text>
+            <View style={styles.detailBadges}>
+              <View style={[styles.detailBadge, { backgroundColor: theme?.surfaceContainerHigh || '#e8e8ea' }]}>
+                <Feather name="check-circle" size={13} color={theme?.onSurfaceVariant || '#41474f'} />
+                <Text style={[styles.detailBadgeText, { color: theme?.onSurfaceVariant || '#41474f' }]}>Authenticity Guaranteed</Text>
+              </View>
+              <View style={[styles.detailBadge, { backgroundColor: theme?.surfaceContainerHigh || '#e8e8ea' }]}>
+                <Feather name="truck" size={13} color={theme?.onSurfaceVariant || '#41474f'} />
+                <Text style={[styles.detailBadgeText, { color: theme?.onSurfaceVariant || '#41474f' }]}>Free Delivery</Text>
+              </View>
             </View>
 
-            <View style={styles.purchaserFormCard}>
-              <Text style={styles.formCardHeader}>Purchaser Information</Text>
+            {/* Purchaser Form */}
+            <View style={[styles.formCard, { backgroundColor: theme?.surfaceContainerLow || '#f3f3f6' }]}>
+              <Text style={[styles.formTitle, { color: theme?.onSurface || '#1a1c1e' }]}>Purchaser Information</Text>
 
-              <Text style={styles.formInputLabel}>Purchaser Full Name</Text>
+              <Text style={[styles.formLabel, { color: theme?.onSurfaceVariant || '#41474f' }]}>Full Name</Text>
               <TextInput
-                style={styles.formTextInput}
+                style={[styles.formInput, { backgroundColor: theme?.surface || '#ffffff', borderColor: theme?.outlineVariant || '#c0c7d0', color: theme?.onSurface || '#1a1c1e' }]}
                 placeholder="Enter recipient's name"
-                placeholderTextColor="#9e9e9e"
+                placeholderTextColor={theme?.outline || '#717880'}
                 value={purchaserName}
                 onChangeText={setPurchaserName}
               />
 
-              <Text style={styles.formInputLabel}>Purchaser Phone Number</Text>
-              <View style={styles.phoneInputRow}>
-                <View style={styles.phonePrefixBox}>
-                  <Text style={styles.phonePrefixText}>+251</Text>
+              <Text style={[styles.formLabel, { color: theme?.onSurfaceVariant || '#41474f' }]}>Phone Number</Text>
+              <View style={styles.phoneRow}>
+                <View style={[styles.phonePrefix, { backgroundColor: theme?.surfaceContainerHigh || '#e8e8ea' }]}>
+                  <Text style={[styles.phonePrefixText, { color: theme?.onSurface || '#1a1c1e' }]}>+251</Text>
                 </View>
                 <TextInput
-                  style={[styles.formTextInput, styles.phoneInputControl]}
+                  style={[styles.formInput, styles.phoneInput, { backgroundColor: theme?.surface || '#ffffff', borderColor: theme?.outlineVariant || '#c0c7d0', color: theme?.onSurface || '#1a1c1e' }]}
                   placeholder="912345678"
-                  placeholderTextColor="#9e9e9e"
+                  placeholderTextColor={theme?.outline || '#717880'}
                   keyboardType="phone-pad"
                   maxLength={9}
                   value={purchaserPhone}
@@ -524,39 +498,39 @@ export default function ChallengeScreen() {
                 />
               </View>
 
-              <Text style={styles.formInputLabel}>Purchaser Address (City)</Text>
+              <Text style={[styles.formLabel, { color: theme?.onSurfaceVariant || '#41474f' }]}>City</Text>
               <TouchableOpacity
-                style={styles.dropdownSelectorTrigger}
-                activeOpacity={0.8}
+                style={[styles.formSelect, { backgroundColor: theme?.surface || '#ffffff', borderColor: theme?.outlineVariant || '#c0c7d0' }]}
+                activeOpacity={0.7}
                 onPress={() => setDropdownType('city')}
               >
-                <Text style={[styles.dropdownTriggerText, !selectedCity && { color: '#9e9e9e' }]}>
+                <Text style={[styles.formSelectText, !selectedCity && { color: theme?.outline || '#717880' }, { color: selectedCity ? (theme?.onSurface || '#1a1c1e') : (theme?.outline || '#717880') }]}>
                   {selectedCity ? selectedCity.label : 'Select delivery city'}
                 </Text>
-                <Ionicons name="chevron-down-outline" size={18} color="#555555" />
+                <Ionicons name="chevron-down-outline" size={18} color={theme?.outline || '#717880'} />
               </TouchableOpacity>
 
               {selectedCity?.hasSubCities && (
                 <>
-                  <Text style={styles.formInputLabel}>Purchaser Address (Sub-City)</Text>
+                  <Text style={[styles.formLabel, { color: theme?.onSurfaceVariant || '#41474f' }]}>Sub-City</Text>
                   <TouchableOpacity
-                    style={styles.dropdownSelectorTrigger}
-                    activeOpacity={0.8}
+                    style={[styles.formSelect, { backgroundColor: theme?.surface || '#ffffff', borderColor: theme?.outlineVariant || '#c0c7d0' }]}
+                    activeOpacity={0.7}
                     onPress={() => setDropdownType('subcity')}
                   >
-                    <Text style={[styles.dropdownTriggerText, !selectedSubCity && { color: '#9e9e9e' }]}>
+                    <Text style={[styles.formSelectText, !selectedSubCity && { color: theme?.outline || '#717880' }, { color: selectedSubCity ? (theme?.onSurface || '#1a1c1e') : (theme?.outline || '#717880') }]}>
                       {selectedSubCity ? selectedSubCity.label : 'Select delivery sub-city'}
                     </Text>
-                    <Ionicons name="chevron-down-outline" size={18} color="#555555" />
+                    <Ionicons name="chevron-down-outline" size={18} color={theme?.outline || '#717880'} />
                   </TouchableOpacity>
                 </>
               )}
 
-              <Text style={styles.formInputLabel}>Specific Address Details (Optional)</Text>
+              <Text style={[styles.formLabel, { color: theme?.onSurfaceVariant || '#41474f' }]}>Address Details (Optional)</Text>
               <TextInput
-                style={[styles.formTextInput, styles.formTextArea]}
-                placeholder="House number, unique area landmarks, neighborhood details..."
-                placeholderTextColor="#9e9e9e"
+                style={[styles.formInput, styles.formTextarea, { backgroundColor: theme?.surface || '#ffffff', borderColor: theme?.outlineVariant || '#c0c7d0', color: theme?.onSurface || '#1a1c1e' }]}
+                placeholder="House number, landmarks, neighborhood..."
+                placeholderTextColor={theme?.outline || '#717880'}
                 multiline
                 numberOfLines={2}
                 textAlignVertical="top"
@@ -565,55 +539,49 @@ export default function ChallengeScreen() {
               />
 
               <TouchableOpacity
-                activeOpacity={0.8}
+                activeOpacity={0.7}
                 onPress={() => setInfoConfirmed(!infoConfirmed)}
-                style={styles.checkboxContainerRow}
+                style={styles.formCheckbox}
               >
                 <MaterialCommunityIcons
                   name={infoConfirmed ? "checkbox-marked" : "checkbox-blank-outline"}
                   size={20}
-                  color={infoConfirmed ? "#004c73" : "#7e7e7e"}
+                  color={infoConfirmed ? (theme?.primary || '#155EEF') : (theme?.outline || '#717880')}
                 />
-                <Text style={styles.checkboxLabelText}>
-                  I confirm that the information provided is correct for shipping and billing purposes.
+                <Text style={[styles.formCheckboxText, { color: theme?.onSurfaceVariant || '#41474f' }]}>
+                  I confirm the information above is correct
                 </Text>
               </TouchableOpacity>
             </View>
 
-            <SafeAreaView edges={['bottom']} style={{ width: '100%' }}>
-              <TouchableOpacity
-                activeOpacity={0.9}
-                onPress={handlePlaceOrder}
-                disabled={orderLoading}
-                style={[styles.orderNowButton, { backgroundColor: '#004c73' }]}
-              >
-                {orderLoading ? (
-                  <ActivityIndicator color="#ffffff" />
-                ) : (
-                  <>
-                    <Ionicons name="flash" size={16} color="#ffffff" style={{ marginRight: 6 }} />
-                    <Text style={styles.orderNowButtonText}>Order Now</Text>
-                  </>
-                )}
-              </TouchableOpacity>
-            </SafeAreaView>
+            <TouchableOpacity
+              activeOpacity={0.9}
+              onPress={handlePlaceOrder}
+              disabled={orderLoading}
+              style={[styles.orderBtn, { backgroundColor: theme?.primary || '#155EEF' }]}
+            >
+              {orderLoading ? (
+                <ActivityIndicator color="#ffffff" />
+              ) : (
+                <>
+                  <Ionicons name="flash" size={16} color="#ffffff" style={{ marginRight: 6 }} />
+                  <Text style={styles.orderBtnText}>Order Now</Text>
+                </>
+              )}
+            </TouchableOpacity>
           </View>
         </ScrollView>
 
-        <Modal
-          visible={dropdownType !== null}
-          transparent={true}
-          animationType="fade"
-          onRequestClose={() => setDropdownType(null)}
-        >
-          <View style={styles.modalOverlayWrapper}>
-            <View style={styles.dropdownModalCardContainer}>
-              <View style={styles.dropdownModalHeader}>
-                <Text style={styles.dropdownModalTitleText}>
-                  {dropdownType === 'city' ? 'Select Destination City' : 'Select Target Sub-City'}
+        {/* Dropdown Modal */}
+        <Modal visible={dropdownType !== null} transparent animationType="fade" onRequestClose={() => setDropdownType(null)}>
+          <View style={styles.modalOverlay}>
+            <View style={[styles.modalCard, { backgroundColor: theme?.surface || '#ffffff' }]}>
+              <View style={[styles.modalHeader, { borderBottomColor: theme?.outlineVariant || '#e2e2e5' }]}>
+                <Text style={[styles.modalTitle, { color: theme?.onSurface || '#1a1c1e' }]}>
+                  {dropdownType === 'city' ? 'Select City' : 'Select Sub-City'}
                 </Text>
                 <TouchableOpacity onPress={() => setDropdownType(null)} hitSlop={10}>
-                  <Ionicons name="close" size={22} color="#111111" />
+                  <Ionicons name="close" size={22} color={theme?.onSurface || '#1a1c1e'} />
                 </TouchableOpacity>
               </View>
               <FlatList
@@ -627,85 +595,60 @@ export default function ChallengeScreen() {
           </View>
         </Modal>
 
-        <Modal
-          visible={showSuccessSheet}
-          transparent={true}
-          animationType="slide"
-          onRequestClose={handleCloseSuccessPopup}
-        >
-          <View style={styles.bottomSheetBackdrop}>
-            <SafeAreaView edges={['bottom']} style={styles.bottomSheetContainer}>
-              <View style={styles.bottomSheetDragHandle} />
-
-              <View style={styles.successBadgeOuterCircle}>
-                <View style={styles.successBadgeInnerCircle}>
-                  <Ionicons name="checkmark" size={32} color="#24B25B" />
+        {/* Success Sheet */}
+        <Modal visible={showSuccessSheet} transparent animationType="slide" onRequestClose={handleCloseSuccessPopup}>
+          <View style={styles.sheetOverlay}>
+            <SafeAreaView edges={['bottom']} style={[styles.sheet, { backgroundColor: theme?.surface || '#ffffff' }]}>
+              <View style={[styles.sheetHandle, { backgroundColor: theme?.outlineVariant || '#c0c7d0' }]} />
+              <View style={styles.successCircle}>
+                <View style={[styles.successInner, { backgroundColor: theme?.surface || '#ffffff' }]}>
+                  <Ionicons name="checkmark" size={32} color="#22c55e" />
                 </View>
               </View>
-
-              <Text style={styles.successSheetHeading}>Order Successfully Sent</Text>
-              <Text style={styles.successSheetSubheading}>
-                Call now to support to confirm your order
+              <Text style={[styles.successTitle, { color: theme?.onSurface || '#1a1c1e' }]}>Order Placed Successfully</Text>
+              <Text style={[styles.successSub, { color: theme?.onSurfaceVariant || '#41474f' }]}>
+                Call support to confirm your order
               </Text>
-
-              <TouchableOpacity
-                activeOpacity={0.8}
-                style={styles.callSupportActionBtn}
-                onPress={handleCallSupport}
-              >
+              <TouchableOpacity activeOpacity={0.8} style={[styles.supportBtn, { backgroundColor: theme?.primary || '#155EEF' }]} onPress={handleCallSupport}>
                 <Ionicons name="call" size={18} color="#ffffff" style={{ marginRight: 8 }} />
-                <Text style={styles.callSupportActionText}>Call Support</Text>
+                <Text style={styles.supportBtnText}>Call Support</Text>
               </TouchableOpacity>
-
               {lastSavedOrder && (
-                <View style={styles.sheetSummaryCard}>
-                  <View style={styles.sheetSummaryRow}>
-                    <Text style={styles.sheetSummaryLabel}>Your Commission</Text>
-                    <Text style={styles.sheetSummaryCommissionValue}>
+                <View style={[styles.summaryCard, { backgroundColor: theme?.surfaceContainerLow || '#f3f3f6' }]}>
+                  <View style={styles.summaryRow}>
+                    <Text style={[styles.summaryLabel, { color: theme?.onSurfaceVariant || '#41474f' }]}>Your Commission</Text>
+                    <Text style={[styles.summaryValue, { color: theme?.primary || '#155EEF', fontWeight: '700' }]}>
                       {lastSavedOrder.commission.toLocaleString()} ETB
                     </Text>
                   </View>
-
-                  <View style={styles.sheetCardDivider} />
-
-                  <View style={styles.sheetSummaryRow}>
-                    <Text style={styles.sheetSummaryLabel}>Purchaser</Text>
-                    <Text style={styles.sheetSummaryValue}>{lastSavedOrder.purchaser}</Text>
+                  <View style={[styles.summaryDivider, { backgroundColor: theme?.outlineVariant || '#c0c7d0' }]} />
+                  <View style={styles.summaryRow}>
+                    <Text style={[styles.summaryLabel, { color: theme?.onSurfaceVariant || '#41474f' }]}>Purchaser</Text>
+                    <Text style={[styles.summaryValue, { color: theme?.onSurface || '#1a1c1e' }]}>{lastSavedOrder.purchaser}</Text>
                   </View>
-
-                  <View style={[styles.sheetSummaryRow, { marginTop: 12 }]}>
-                    <Text style={styles.sheetSummaryLabel}>Purchaser Phone</Text>
-                    <Text style={styles.sheetSummaryValue}>{lastSavedOrder.phone}</Text>
+                  <View style={[styles.summaryRow, { marginTop: 10 }]}>
+                    <Text style={[styles.summaryLabel, { color: theme?.onSurfaceVariant || '#41474f' }]}>Phone</Text>
+                    <Text style={[styles.summaryValue, { color: theme?.onSurface || '#1a1c1e' }]}>{lastSavedOrder.phone}</Text>
                   </View>
                 </View>
               )}
-
-              <TouchableOpacity
-                activeOpacity={0.7}
-                style={styles.closeSheetActionBtn}
-                onPress={handleCloseSuccessPopup}
-              >
-                <Text style={styles.closeSheetActionText}>Close</Text>
+              <TouchableOpacity activeOpacity={0.7} style={[styles.sheetCloseBtn, { borderColor: theme?.outlineVariant || '#c0c7d0' }]} onPress={handleCloseSuccessPopup}>
+                <Text style={[styles.sheetCloseText, { color: theme?.onSurface || '#1a1c1e' }]}>Close</Text>
               </TouchableOpacity>
             </SafeAreaView>
           </View>
         </Modal>
 
-        <ShareBottomSheet
-          visible={shareSheetVisible}
-          onClose={() => setShareSheetVisible(false)}
-          product={selectedProduct}
-        />
+        <ShareBottomSheet visible={shareSheetVisible} onClose={() => setShareSheetVisible(false)} product={selectedProduct} />
       </SafeAreaView>
     );
   }
 
-  // STATE 2: ACTIVE PROGRESS DASHBOARD MAIN UI
+  // STATE 2: ACTIVE DASHBOARD
   if (activeGoal) {
     const target = Number(activeGoal.target_amount || 0);
     const earnedAmount = Number(activeGoal.earned_amount || 0);
     const ordersSold = Number(activeGoal.orders_sold || 0);
-    // progress_percent comes from the DB (e.g. 12.40). Convert to 0-1 range for bar width.
     const progressPercent = Math.min(1, Number(activeGoal.progress_percent || 0) / 100);
 
     const goalTitleFallback: { [key: string]: string } = {
@@ -722,7 +665,7 @@ export default function ChallengeScreen() {
       : (goalTitleFallback[displayGoalType] || displayGoalType);
 
     return (
-      <SafeAreaView edges={['bottom']} style={[styles.mainWrapper, { backgroundColor: '#f9f9f9' }]}>
+      <SafeAreaView edges={['bottom']} style={[styles.wrapper, { backgroundColor: theme?.surface || '#f9f9fc' }]}>
         <FlatList
           data={recommendedProducts}
           keyExtractor={(item) => item.id}
@@ -734,38 +677,35 @@ export default function ChallengeScreen() {
           onEndReachedThreshold={0.3}
           ListHeaderComponent={
             <>
-              {/* PROGRESS CARD */}
-              <View style={[styles.luxeCard, { backgroundColor: '#004c73' }]}>
-                <View style={styles.luxeCardHeader}>
-                  <View>
-                    <Text style={styles.luxeStatusText}>{t('current_status')}</Text>
-                    <Text style={styles.luxePlanTitle}>{t('your_selling_plan')} ({finalizedGoalLabel})</Text>
+              {/* Progress Card */}
+              <View style={[styles.progressCard, { backgroundColor: theme?.primary || '#155EEF' }]}>
+                <View style={styles.progressHeader}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.progressStatus}>{t('current_status')}</Text>
+                    <Text style={styles.progressTitle}>{t('your_selling_plan')} ({finalizedGoalLabel})</Text>
                   </View>
                 </View>
-
-                <Text style={styles.luxeTargetDescription}>
-                  Earn <Text style={{ fontWeight: 'bold' }}>{target.toLocaleString()} ETB</Text> — {ordersSold} order{ordersSold !== 1 ? 's' : ''} sold so far
+                <Text style={styles.progressTarget}>
+                  Earn <Text style={{ fontWeight: '700' }}>{target.toLocaleString()} ETB</Text> — {ordersSold} order{ordersSold !== 1 ? 's' : ''} sold
                 </Text>
-
-                <View style={styles.luxeProgressMetricsRow}>
-                  <Text style={styles.luxeProgressMetricsText}>
+                <View style={styles.progressMetric}>
+                  <Text style={styles.progressMetricText}>
                     {earnedAmount.toLocaleString()} / {target.toLocaleString()} ETB
                   </Text>
-                  <Text style={styles.luxeProgressMetricsText}>{Number(activeGoal.progress_percent || 0).toFixed(1)}%</Text>
+                  <Text style={styles.progressMetricText}>{Number(activeGoal.progress_percent || 0).toFixed(1)}%</Text>
                 </View>
-
-                <View style={styles.luxeBarTrack}>
-                  <View style={[styles.luxeBarFill, { width: `${progressPercent * 100}%` }]} />
+                <View style={styles.progressBarTrack}>
+                  <View style={[styles.progressBarFill, { width: `${progressPercent * 100}%` }]} />
                 </View>
               </View>
 
-              {/* SEARCH BAR */}
-              <View style={styles.searchContainer}>
-                <Ionicons name="search-outline" size={20} color="#7e7e7e" style={styles.searchIcon} />
+              {/* Search */}
+              <View style={[styles.searchBar, { backgroundColor: theme?.surfaceContainerHigh || '#e8e8ea' }]}>
+                <Ionicons name="search-outline" size={20} color={theme?.outline || '#717880'} />
                 <TextInput
-                  style={styles.searchInput}
-                  placeholder="Search premium products..."
-                  placeholderTextColor="#9e9e9e"
+                  style={[styles.searchInput, { color: theme?.onSurface || '#1a1c1e' }]}
+                  placeholder="Search products..."
+                  placeholderTextColor={theme?.outline || '#717880'}
                   value={searchQuery}
                   onChangeText={setSearchQuery}
                   onSubmitEditing={() => {
@@ -780,35 +720,41 @@ export default function ChallengeScreen() {
           }
           ListFooterComponent={
             isFetching.current && hasMore
-              ? <ActivityIndicator size="small" color="#004c73" style={{ marginVertical: 16 }} />
+              ? <ActivityIndicator size="small" color={theme?.primary || '#155EEF'} style={{ marginVertical: 16 }} />
               : null
           }
           renderItem={({ item }) => {
             const isFav = !!favorites[item.id];
             return (
               <TouchableOpacity
-                activeOpacity={0.9}
+                activeOpacity={0.92}
                 onPress={() => setSelectedProduct(item)}
-                style={[styles.luxeProductCard, { flex: 1 }]}
+                style={[styles.productCard, { backgroundColor: theme?.surface || '#ffffff' }]}
               >
-                <View style={styles.imageWrapper}>
-                  <Image source={{ uri: item.product_image }} style={styles.luxeProductImage} />
+                <View style={[styles.productImageWrap, { backgroundColor: theme?.surfaceContainerLow || '#f3f3f6' }]}>
+                  <Image source={{ uri: item.product_image }} style={styles.productImage} />
                   <TouchableOpacity
                     activeOpacity={0.8}
                     onPress={() => toggleFavorite(item.id)}
-                    style={styles.favoriteCircleButton}
+                    style={[styles.productFav, { backgroundColor: 'rgba(255,255,255,0.92)' }]}
                   >
                     <Ionicons
                       name={isFav ? 'heart' : 'heart-outline'}
-                      size={18}
-                      color={isFav ? '#e11d48' : '#4a4a4a'}
+                      size={16}
+                      color={isFav ? '#e11d48' : theme?.outline || '#717880'}
                     />
                   </TouchableOpacity>
                 </View>
-                <View style={styles.luxeProductInfo}>
-                  <Text style={styles.luxeProductName} numberOfLines={1}>{item.product_name}</Text>
-                  <Text style={styles.luxeProductCommission}>Commission: {item.commission} ETB</Text>
-                  <Text style={styles.luxeProductPrice}>{Number(item.product_price).toLocaleString()} ETB</Text>
+                <View style={styles.productBody}>
+                  <Text style={[styles.productName, { color: theme?.onSurface || '#1a1c1e' }]} numberOfLines={1}>
+                    {item.product_name}
+                  </Text>
+                  <Text style={[styles.productCommission, { color: theme?.primary || '#155EEF' }]}>
+                    +{item.commission} ETB commission
+                  </Text>
+                  <Text style={[styles.productPrice, { color: theme?.onSurface || '#1a1c1e' }]}>
+                    {Number(item.product_price).toLocaleString()} ETB
+                  </Text>
                 </View>
               </TouchableOpacity>
             );
@@ -818,22 +764,22 @@ export default function ChallengeScreen() {
     );
   }
 
-  // STATE 1: SELECTION SETUP ENTRY VIEW
+  // STATE 1: GOAL SELECTION
   return (
-    <SafeAreaView edges={['bottom']} style={[styles.mainWrapper, { backgroundColor: theme?.surfaceContainerLowest }]}>
+    <SafeAreaView edges={['bottom']} style={[styles.wrapper, { backgroundColor: theme?.surface || '#f9f9fc' }]}>
       <ScrollView
         ref={scrollRef}
-        contentContainerStyle={styles.scrollContainer}
+        contentContainerStyle={styles.setupScroll}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.headerBlock}>
-          <Text style={[styles.mainTitle, { color: theme?.onSurface }]}>{t('select_your_bill')}</Text>
-          <Text style={[styles.mainSubtitle, { color: theme?.onSurfaceVariant }]}>
+        <View style={styles.setupHeader}>
+          <Text style={[styles.setupTitle, { color: theme?.onSurface || '#1a1c1e' }]}>{t('select_your_bill')}</Text>
+          <Text style={[styles.setupSub, { color: theme?.onSurfaceVariant || '#41474f' }]}>
             {t('choose_goal')}
           </Text>
         </View>
 
-        <View style={styles.cardsGrid}>
+        <View style={styles.goalGrid}>
           {GOAL_CARDS.map((card) => {
             const isSelected = selectedGoal === card.id;
             return (
@@ -843,23 +789,23 @@ export default function ChallengeScreen() {
                 style={[
                   styles.goalCard,
                   {
-                    backgroundColor: theme?.surface,
-                    borderColor: isSelected ? theme?.primary : theme?.outlineVariant
+                    backgroundColor: theme?.surface || '#ffffff',
+                    borderColor: isSelected ? (theme?.primary || '#155EEF') : (theme?.outlineVariant || '#c0c7d0'),
                   }
                 ]}
                 onPress={() => handleGoalSelection(card.id)}
               >
-                <MaterialCommunityIcons
-                  name={card.icon as any}
-                  size={28}
-                  color={isSelected ? theme?.primary : theme?.onSurface}
-                />
-
-                <Text style={[styles.goalCardTitle, { color: theme?.onSurface }]}>
+                <View style={[styles.goalIconWrap, { backgroundColor: isSelected ? (theme?.primary || '#155EEF') : (theme?.surfaceContainerHigh || '#e8e8ea') }]}>
+                  <MaterialCommunityIcons
+                    name={card.icon as any}
+                    size={24}
+                    color={isSelected ? '#ffffff' : (theme?.onSurfaceVariant || '#41474f')}
+                  />
+                </View>
+                <Text style={[styles.goalTitle, { color: theme?.onSurface || '#1a1c1e' }]}>
                   {t(card.id) !== card.id ? t(card.id) : card.title}
                 </Text>
-
-                <Text style={[styles.goalCardSubtitle, { color: theme?.onSurfaceVariant }]}>
+                <Text style={[styles.goalSub, { color: theme?.onSurfaceVariant || '#41474f' }]}>
                   {card.id === 'house_rent' ? t('annual_stability') :
                     card.id === 'food' ? t('monthly_sustain') :
                       card.id === 'school_fees' ? t('future_investment') :
@@ -870,34 +816,28 @@ export default function ChallengeScreen() {
           })}
         </View>
 
-        <View style={[styles.sliderSection, { backgroundColor: theme?.surface, borderColor: theme?.outlineVariant }]}>
-          <View style={styles.sliderHeaderRow}>
-            <Text style={[styles.sliderLabel, { color: theme?.onSurface }]}>{t('TargetAmount')}</Text>
-            <Text style={[styles.sliderValueText, { color: theme?.primary }]}>{t('Birr')} {targetAmount.toLocaleString()}</Text>
+        <View style={[styles.sliderCard, { backgroundColor: theme?.surface || '#ffffff', borderColor: theme?.outlineVariant || '#c0c7d0' }]}>
+          <View style={styles.sliderHeader}>
+            <Text style={[styles.sliderLabel, { color: theme?.onSurface || '#1a1c1e' }]}>{t('TargetAmount')}</Text>
+            <Text style={[styles.sliderValue, { color: theme?.primary || '#155EEF' }]}>Br {targetAmount.toLocaleString()}</Text>
           </View>
-          <CustomSlider
-            min={2000}
-            max={30000}
-            value={targetAmount}
-            onValueChange={setTargetAmount}
-            theme={theme}
-          />
-          <View style={styles.durationRow}>
-            <Text style={[styles.durationLabel, { color: theme?.onSurfaceVariant }]}>Est. Duration:</Text>
-            <Text style={[styles.durationValue, { color: theme?.onSurface }]}>12 Months</Text>
+          <CustomSlider min={2000} max={30000} value={targetAmount} onValueChange={setTargetAmount} theme={theme} />
+          <View style={styles.sliderFooter}>
+            <Text style={[styles.sliderFooterLabel, { color: theme?.onSurfaceVariant || '#41474f' }]}>Est. Duration:</Text>
+            <Text style={[styles.sliderFooterValue, { color: theme?.onSurface || '#1a1c1e' }]}>12 Months</Text>
           </View>
         </View>
 
         <TouchableOpacity
-          style={[styles.startButton, { backgroundColor: selectedGoal ? theme?.primary : theme?.surfaceContainerHigh }]}
+          style={[styles.startBtn, { backgroundColor: selectedGoal ? (theme?.primary || '#155EEF') : (theme?.surfaceContainerHigh || '#e8e8ea') }]}
           activeOpacity={0.8}
           onPress={handleStartChallenge}
           disabled={!selectedGoal || joiningLoader}
         >
           {joiningLoader ? (
-            <ActivityIndicator color={theme?.onPrimary} />
+            <ActivityIndicator color={theme?.onPrimary || '#ffffff'} />
           ) : (
-            <Text style={[styles.startButtonText, { color: selectedGoal ? theme?.onPrimary : theme?.onSurfaceVariant }]}>
+            <Text style={[styles.startBtnText, { color: selectedGoal ? (theme?.onPrimary || '#ffffff') : (theme?.onSurfaceVariant || '#41474f') }]}>
               {t('StartChallenge')}
             </Text>
           )}
@@ -908,108 +848,510 @@ export default function ChallengeScreen() {
 }
 
 const styles = StyleSheet.create({
-  mainWrapper: { flex: 1 },
-  scrollContainer: { paddingHorizontal: 16, paddingBottom: Spacing.xxl, paddingTop: Spacing.md },
-  headerBlock: { marginBottom: Spacing.lg },
-  mainTitle: { ...Typography.headlineLg, marginBottom: 4 },
-  mainSubtitle: { ...Typography.bodyMd, lineHeight: 20 },
-  cardsGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 14, columnGap: 10, marginBottom: Spacing.xl },
-  goalCard: { width: '48.5%', padding: Spacing.md, borderRadius: Shapes.lg, borderWidth: 1.5, gap: Spacing.xs },
-  goalCardTitle: { ...Typography.labelLg, marginTop: Spacing.xs },
-  goalCardSubtitle: { ...Typography.bodySm },
-  sliderSection: { padding: Spacing.lg, borderRadius: Shapes.lg, borderWidth: 1, marginBottom: Spacing.xl },
-  sliderHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: Spacing.lg },
-  sliderLabel: { ...Typography.title, fontSize: 16 },
-  sliderValueText: { ...Typography.title, fontSize: 22, fontWeight: '800' },
-  durationRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: Spacing.lg },
-  durationLabel: { ...Typography.bodyMd },
-  durationValue: { ...Typography.labelLg },
+  wrapper: { flex: 1 },
+  setupScroll: { paddingHorizontal: 16, paddingBottom: Spacing.xxl, paddingTop: Spacing.md },
+  setupHeader: { marginBottom: Spacing.lg },
+  setupTitle: { ...Typography.headlineLg, marginBottom: 4 },
+  setupSub: { ...Typography.bodyMd, lineHeight: 20 },
+  goalGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 14, columnGap: 10, marginBottom: Spacing.xl },
+  goalCard: {
+    width: '48.5%',
+    padding: Spacing.md,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    gap: 10,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 4,
+    elevation: 1,
+  },
+  goalIconWrap: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  goalTitle: { ...Typography.labelLg, marginTop: 2 },
+  goalSub: { ...Typography.bodySm },
+  sliderCard: {
+    padding: Spacing.lg,
+    borderRadius: 16,
+    borderWidth: 1,
+    marginBottom: Spacing.xl,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 4,
+    elevation: 1,
+  },
+  sliderHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: Spacing.lg },
+  sliderLabel: { ...Typography.title, fontSize: 15 },
+  sliderValue: { ...Typography.title, fontSize: 22, fontWeight: '800' },
+  sliderFooter: { flexDirection: 'row', justifyContent: 'space-between', marginTop: Spacing.lg },
+  sliderFooterLabel: { ...Typography.bodyMd },
+  sliderFooterValue: { ...Typography.labelLg },
   sliderWrapper: { height: 40, justifyContent: 'center' },
   sliderTrack: { height: 8, borderRadius: 4 },
   sliderFill: { height: '100%', borderRadius: 4 },
-  sliderThumb: { position: 'absolute', width: 24, height: 24, borderRadius: 12, borderWidth: 3, borderColor: '#ffffff', elevation: 4 },
-  startButton: { height: 54, borderRadius: Shapes.full, justifyContent: 'center', alignItems: 'center' },
-  startButtonText: { ...Typography.labelLg },
-  luxeCard: { padding: 20, borderRadius: 16, marginTop: 4, marginBottom: 18, marginHorizontal: 16 },
-  luxeCardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 },
-  luxeStatusText: { fontSize: 11, fontWeight: '600', color: '#a3c7de', letterSpacing: 0.5 },
-  luxePlanTitle: { fontSize: 20, fontWeight: '700', color: '#ffffff', marginTop: 2 },
-  challengePill: { backgroundColor: 'rgba(255, 255, 255, 0.15)', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 12 },
-  challengePillText: { color: '#ffffff', fontSize: 12, fontWeight: '500' },
-  luxeTargetDescription: { fontSize: 16, color: '#ffffff', marginBottom: 20 },
-  luxeProgressMetricsRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
-  luxeProgressMetricsText: { color: '#ffffff', fontSize: 12, opacity: 0.9 },
-  luxeBarTrack: { height: 6, backgroundColor: 'rgba(255,255,255,0.25)', borderRadius: 3, overflow: 'hidden' },
-  luxeBarFill: { height: '100%', backgroundColor: '#ffffff', borderRadius: 3 },
-  searchContainer: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#f0f0f0', height: 46, borderRadius: 12, paddingHorizontal: 14, marginBottom: 16, marginHorizontal: 16 },
-  searchIcon: { marginRight: 8 },
-  searchInput: { flex: 1, fontSize: 14, color: '#1a1a1a' },
-  categoriesScroll: { marginBottom: 20, flexDirection: 'row' },
-  categoryPill: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, justifyContent: 'center', alignItems: 'center' },
-  categoryPillText: { fontSize: 13 },
-  gridContainer: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
-  luxeProductCard: { width: '48%', marginBottom: 20 },
-  imageWrapper: { position: 'relative', width: '100%', height: 190, borderRadius: 12, overflow: 'hidden', backgroundColor: '#eaeaea' },
-  luxeProductImage: { width: '100%', height: '100%', resizeMode: 'cover' },
-  favoriteCircleButton: { position: 'absolute', top: 12, right: 12, width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.9)', justifyContent: 'center', alignItems: 'center', elevation: 2 },
-  luxeProductInfo: { paddingTop: 8, paddingHorizontal: 2 },
-  luxeProductName: { fontSize: 14, color: '#2d2d2d', fontWeight: '400', marginBottom: 2 },
-  luxeProductCommission: { fontSize: 11, color: '#992e2e', fontWeight: '500', marginBottom: 2 },
-  luxeProductPrice: { fontSize: 15, color: '#002f4c', fontWeight: '700' },
-  detailsHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, height: 56, borderBottomWidth: 1, borderBottomColor: '#f0f0f0', backgroundColor: '#ffffff' },
-  detailsHeaderTitle: { fontSize: 18, fontWeight: '700', color: '#002f4c' },
-  detailsImageFrame: { width: '100%', height: 380, backgroundColor: '#111111', position: 'relative', justifyContent: 'center', alignItems: 'center' },
-  detailsHeroImage: { width: '100%', height: '100%', resizeMode: 'contain' },
-  carouselDotsContainer: { position: 'absolute', bottom: 16, flexDirection: 'row', gap: 6 },
-  carouselDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.4)' },
-  carouselDotActive: { width: 20, backgroundColor: '#004c73' },
-  detailsMetadataBlock: { paddingHorizontal: 20, paddingTop: 24 },
-  detailsCategoryText: { fontSize: 12, color: '#5c768d', fontWeight: '600', letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 4 },
-  detailsProductNameText: { fontSize: 22, fontWeight: '700', color: '#111111', marginBottom: 16 },
-  luxeSplitInfoBox: { backgroundColor: '#004c73', borderRadius: 12, flexDirection: 'row', paddingVertical: 16, marginBottom: 24 },
-  splitBoxSection: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  splitBoxLabel: { fontSize: 11, color: '#a3c7de', fontWeight: '500', letterSpacing: 0.5, marginBottom: 2 },
-  splitBoxValue: { fontSize: 20, fontWeight: '700', color: '#ffffff' },
-  productDescHeader: { fontSize: 15, fontWeight: '700', color: '#2c2c2c', marginBottom: 10 },
-  productDescBody: { fontSize: 14, color: '#555555', lineHeight: 22, marginBottom: 18 },
-  badgeRowElement: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8, backgroundColor: '#f2f4f5', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, alignSelf: 'flex-start' },
-  badgeText: { fontSize: 12, color: '#2c2c2c', fontWeight: '500' },
-  purchaserFormCard: { backgroundColor: '#f4f4f4', padding: 18, borderRadius: 12, marginTop: 24, marginBottom: 24 },
-  formCardHeader: { fontSize: 15, fontWeight: '700', color: '#1a1a1a', marginBottom: 16 },
-  formInputLabel: { fontSize: 12, color: '#555555', fontWeight: '600', marginBottom: 6 },
-  formTextInput: { backgroundColor: '#fcfcfc', borderWidth: 1, borderColor: '#dbdbdb', borderRadius: 8, height: 44, paddingHorizontal: 12, fontSize: 14, color: '#111111', marginBottom: 16 },
-  formTextArea: { height: 56, paddingTop: 10, paddingBottom: 10, marginBottom: 0 },
-  phoneInputRow: { flexDirection: 'row', width: '100%', marginBottom: 16 },
-  phonePrefixBox: { width: 60, backgroundColor: '#eaeaea', borderWidth: 1, borderColor: '#dbdbdb', borderRightWidth: 0, borderTopLeftRadius: 8, borderBottomLeftRadius: 8, justifyContent: 'center', alignItems: 'center', height: 44 },
-  phonePrefixText: { fontSize: 14, color: '#4a4a4a', fontWeight: '600' },
-  phoneInputControl: { flex: 1, borderTopLeftRadius: 0, borderBottomLeftRadius: 0, marginBottom: 0 },
-  dropdownSelectorTrigger: { backgroundColor: '#fcfcfc', borderWidth: 1, borderColor: '#dbdbdb', borderRadius: 8, height: 44, paddingHorizontal: 14, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
-  dropdownTriggerText: { fontSize: 14, color: '#111111' },
-  checkboxContainerRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginTop: 18 },
-  checkboxLabelText: { flex: 1, fontSize: 12, color: '#555555', lineHeight: 16 },
-  orderNowButton: { height: 50, borderRadius: 25, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', elevation: 2, marginTop: 8 },
-  orderNowButtonText: { color: '#ffffff', fontSize: 15, fontWeight: '700' },
-  modalOverlayWrapper: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'center', alignItems: 'center', paddingHorizontal: 24 },
-  dropdownModalCardContainer: { backgroundColor: '#ffffff', width: '100%', borderRadius: 16, padding: 20, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.15, shadowRadius: 12, elevation: 6 },
-  dropdownModalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingBottom: 14, marginBottom: 8, borderBottomWidth: 1, borderBottomColor: '#f0f0f0' },
-  dropdownModalTitleText: { fontSize: 16, fontWeight: '700', color: '#002f4c' },
-  dropdownModalItem: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: '#f0f0f0' },
-  dropdownModalItemText: { fontSize: 14, color: '#2d2d2d' },
-  bottomSheetBackdrop: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.5)', justifyContent: 'flex-end' },
-  bottomSheetContainer: { backgroundColor: '#ffffff', borderTopLeftRadius: 32, borderTopRightRadius: 32, paddingHorizontal: 24, paddingBottom: 34, alignItems: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: -4 }, shadowOpacity: 0.1, shadowRadius: 10, elevation: 16 },
-  bottomSheetDragHandle: { width: 48, height: 5, backgroundColor: '#EAEAEA', borderRadius: 2.5, marginTop: 12, marginBottom: 24 },
-  successBadgeOuterCircle: { width: 76, height: 76, borderRadius: 38, backgroundColor: '#EBF9F1', justifyContent: 'center', alignItems: 'center', marginBottom: 16 },
-  successBadgeInnerCircle: { width: 54, height: 54, borderRadius: 27, backgroundColor: '#FFFFFF', justifyContent: 'center', alignItems: 'center', shadowColor: '#24B25B', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1, shadowRadius: 4, elevation: 2 },
-  successSheetHeading: { fontSize: 19, fontWeight: '600', color: '#111111', marginBottom: 8, textAlign: 'center' },
-  successSheetSubheading: { fontSize: 14, color: '#4A4A4A', textAlign: 'center', paddingHorizontal: 16, lineHeight: 20, marginBottom: 22 },
-  callSupportActionBtn: { backgroundColor: '#005C8A', width: '100%', height: 48, borderRadius: 10, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginBottom: 24 },
-  callSupportActionText: { color: '#ffffff', fontSize: 15, fontWeight: '600' },
-  sheetSummaryCard: { backgroundColor: '#F5F7FA', width: '100%', borderRadius: 14, padding: 18, marginBottom: 24 },
-  sheetSummaryRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  sheetSummaryLabel: { fontSize: 14, color: '#4A4A4A', fontWeight: '400' },
-  sheetSummaryCommissionValue: { fontSize: 16, fontWeight: '700', color: '#003A5C' },
-  sheetSummaryValue: { fontSize: 14, fontWeight: '500', color: '#111111' },
-  sheetCardDivider: { height: 1, backgroundColor: '#EAEAEA', marginVertical: 14 },
-  closeSheetActionBtn: { width: '100%', height: 48, borderRadius: 10, borderWidth: 1, borderColor: '#C7D0D9', justifyContent: 'center', alignItems: 'center' },
-  closeSheetActionText: { color: '#4A4A4A', fontSize: 15, fontWeight: '500' }
+  sliderThumb: {
+    position: 'absolute',
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 4,
+    borderColor: '#ffffff',
+    elevation: 4,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 3,
+  },
+  startBtn: { height: 54, borderRadius: 27, justifyContent: 'center', alignItems: 'center' },
+  startBtnText: { ...Typography.labelLg, fontSize: 16 },
+
+  // Active Dashboard
+  progressCard: {
+    marginHorizontal: 16,
+    padding: 20,
+    borderRadius: 16,
+    marginTop: 4,
+    marginBottom: 16,
+  },
+  progressHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 14 },
+  progressStatus: { fontSize: 11, fontWeight: '600', color: 'rgba(255,255,255,0.7)', letterSpacing: 0.5, fontFamily: 'Inter_600SemiBold' },
+  progressTitle: { fontSize: 20, fontWeight: '700', color: '#ffffff', marginTop: 2, fontFamily: 'Inter_700Bold' },
+  progressTarget: { fontSize: 15, color: 'rgba(255,255,255,0.9)', marginBottom: 18, fontFamily: 'Inter_400Regular' },
+  progressMetric: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 },
+  progressMetricText: { color: 'rgba(255,255,255,0.85)', fontSize: 12, fontFamily: 'Inter_500Medium' },
+  progressBarTrack: { height: 6, backgroundColor: 'rgba(255,255,255,0.25)', borderRadius: 3, overflow: 'hidden' },
+  progressBarFill: { height: '100%', backgroundColor: '#ffffff', borderRadius: 3 },
+  searchBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 44,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    marginHorizontal: 16,
+    marginBottom: 16,
+    gap: 8,
+  },
+  searchInput: { flex: 1, fontSize: 14, fontFamily: 'Inter_400Regular', paddingVertical: 0 },
+
+  // Product Cards
+  productCard: {
+    marginBottom: 16,
+    borderRadius: 14,
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
+    flex: 1,
+  },
+  productImageWrap: {
+    width: '100%',
+    height: 180,
+    position: 'relative',
+  },
+  productImage: {
+    width: '100%',
+    height: '100%',
+    resizeMode: 'cover',
+  },
+  productFav: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  productBody: {
+    padding: 10,
+    gap: 2,
+  },
+  productName: {
+    fontSize: 13,
+    fontWeight: '600',
+    fontFamily: 'Inter_600SemiBold',
+  },
+  productCommission: {
+    fontSize: 11,
+    fontWeight: '600',
+    fontFamily: 'Inter_600SemiBold',
+  },
+  productPrice: {
+    fontSize: 15,
+    fontWeight: '700',
+    fontFamily: 'Inter_700Bold',
+  },
+
+  // Product Details
+  detailHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    height: 56,
+    borderBottomWidth: 1,
+  },
+  detailHeaderTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+    fontFamily: 'Inter_700Bold',
+  },
+  detailImageWrap: {
+    width: '100%',
+    height: 380,
+    backgroundColor: '#111111',
+    justifyContent: 'center',
+    alignItems: 'center',
+    position: 'relative',
+  },
+  detailImage: {
+    width: '100%',
+    height: '100%',
+    resizeMode: 'contain',
+  },
+  detailDots: {
+    position: 'absolute',
+    bottom: 16,
+    flexDirection: 'row',
+    gap: 6,
+  },
+  detailDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: 'rgba(255,255,255,0.4)',
+  },
+  detailDotActive: {
+    width: 20,
+    backgroundColor: '#ffffff',
+  },
+  detailBody: {
+    paddingHorizontal: 20,
+    paddingTop: 24,
+  },
+  detailCategory: {
+    fontSize: 11,
+    fontWeight: '600',
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+    marginBottom: 4,
+    fontFamily: 'Inter_600SemiBold',
+  },
+  detailName: {
+    fontSize: 22,
+    fontWeight: '700',
+    marginBottom: 16,
+    fontFamily: 'Inter_700Bold',
+  },
+  detailPricingCard: {
+    borderRadius: 14,
+    flexDirection: 'row',
+    paddingVertical: 18,
+    marginBottom: 24,
+  },
+  detailPricingCol: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  detailPricingLabel: {
+    fontSize: 10,
+    color: 'rgba(255,255,255,0.7)',
+    fontWeight: '600',
+    letterSpacing: 0.5,
+    marginBottom: 2,
+    fontFamily: 'Inter_600SemiBold',
+  },
+  detailPricingValue: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#ffffff',
+    fontFamily: 'Inter_700Bold',
+  },
+  detailPricingDivider: {
+    width: 1,
+    height: 32,
+    alignSelf: 'center',
+  },
+  detailSectionTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    marginBottom: 8,
+    fontFamily: 'Inter_700Bold',
+  },
+  detailDesc: {
+    fontSize: 14,
+    lineHeight: 22,
+    marginBottom: 18,
+    fontFamily: 'Inter_400Regular',
+  },
+  detailBadges: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 24,
+  },
+  detailBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
+  },
+  detailBadgeText: {
+    fontSize: 12,
+    fontWeight: '500',
+    fontFamily: 'Inter_500Medium',
+  },
+  formCard: {
+    padding: 18,
+    borderRadius: 14,
+    marginBottom: 20,
+  },
+  formTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    marginBottom: 16,
+    fontFamily: 'Inter_700Bold',
+  },
+  formLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    marginBottom: 6,
+    fontFamily: 'Inter_600SemiBold',
+  },
+  formInput: {
+    borderWidth: 1,
+    borderRadius: 10,
+    height: 44,
+    paddingHorizontal: 12,
+    fontSize: 14,
+    fontFamily: 'Inter_400Regular',
+    marginBottom: 14,
+  },
+  formTextarea: {
+    height: 56,
+    paddingTop: 10,
+    paddingBottom: 10,
+    marginBottom: 0,
+  },
+  phoneRow: {
+    flexDirection: 'row',
+    marginBottom: 14,
+  },
+  phonePrefix: {
+    width: 60,
+    borderTopLeftRadius: 10,
+    borderBottomLeftRadius: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
+    height: 44,
+  },
+  phonePrefixText: {
+    fontSize: 14,
+    fontWeight: '600',
+    fontFamily: 'Inter_600SemiBold',
+  },
+  phoneInput: {
+    flex: 1,
+    borderTopLeftRadius: 0,
+    borderBottomLeftRadius: 0,
+    marginBottom: 0,
+  },
+  formSelect: {
+    borderWidth: 1,
+    borderRadius: 10,
+    height: 44,
+    paddingHorizontal: 14,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 14,
+  },
+  formSelectText: {
+    fontSize: 14,
+    fontFamily: 'Inter_400Regular',
+  },
+  formCheckbox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    marginTop: 16,
+  },
+  formCheckboxText: {
+    flex: 1,
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: 'Inter_400Regular',
+  },
+  orderBtn: {
+    height: 50,
+    borderRadius: 25,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    elevation: 2,
+    marginBottom: 16,
+  },
+  orderBtnText: {
+    color: '#ffffff',
+    fontSize: 15,
+    fontWeight: '700',
+    fontFamily: 'Inter_700Bold',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 24,
+  },
+  modalCard: {
+    width: '100%',
+    borderRadius: 16,
+    padding: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 12,
+    elevation: 6,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingBottom: 14,
+    marginBottom: 8,
+    borderBottomWidth: 1,
+  },
+  modalTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    fontFamily: 'Inter_700Bold',
+  },
+  dropdownItem: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+  },
+  dropdownItemText: {
+    fontSize: 14,
+    fontFamily: 'Inter_400Regular',
+  },
+  sheetOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'flex-end',
+  },
+  sheet: {
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    paddingHorizontal: 24,
+    paddingBottom: 34,
+    alignItems: 'center',
+  },
+  sheetHandle: {
+    width: 40,
+    height: 5,
+    borderRadius: 2.5,
+    marginTop: 12,
+    marginBottom: 24,
+  },
+  successCircle: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: '#f0fdf4',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  successInner: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    justifyContent: 'center',
+    alignItems: 'center',
+    shadowColor: '#22c55e',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  successTitle: {
+    fontSize: 19,
+    fontWeight: '600',
+    marginBottom: 6,
+    fontFamily: 'Inter_600SemiBold',
+  },
+  successSub: {
+    fontSize: 14,
+    textAlign: 'center',
+    lineHeight: 20,
+    marginBottom: 22,
+    fontFamily: 'Inter_400Regular',
+  },
+  supportBtn: {
+    width: '100%',
+    height: 48,
+    borderRadius: 12,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 24,
+  },
+  supportBtnText: {
+    color: '#ffffff',
+    fontSize: 15,
+    fontWeight: '600',
+    fontFamily: 'Inter_600SemiBold',
+  },
+  summaryCard: {
+    width: '100%',
+    borderRadius: 14,
+    padding: 18,
+    marginBottom: 24,
+  },
+  summaryRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  summaryLabel: {
+    fontSize: 14,
+    fontWeight: '400',
+    fontFamily: 'Inter_400Regular',
+  },
+  summaryValue: {
+    fontSize: 14,
+    fontWeight: '500',
+    fontFamily: 'Inter_500Medium',
+  },
+  summaryDivider: {
+    height: 1,
+    marginVertical: 14,
+  },
+  sheetCloseBtn: {
+    width: '100%',
+    height: 48,
+    borderRadius: 12,
+    borderWidth: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  sheetCloseText: {
+    fontSize: 15,
+    fontWeight: '500',
+    fontFamily: 'Inter_500Medium',
+  },
 });

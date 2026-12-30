@@ -1,6 +1,7 @@
 import { useLanguage } from '@/context/LanguageContext';
 import { useTheme } from '@/hooks/use-theme';
 import { getNativeUid } from '@/lib/authHelper.native';
+import { getLens } from '@/lib/lens';
 import { supabase } from '@/lib/supabaseClient';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
@@ -31,7 +32,7 @@ interface OrderTrackingItem {
     raw_order_status: string;
 }
 
-export default function OrderHistoryScreen() {
+export default function OrderHistoryScreen({ hideHeader }: { hideHeader?: boolean } = {}) {
     const theme = useTheme() as any;
     const { t } = useLanguage();
     const [orders, setOrders] = useState<OrderTrackingItem[]>([]);
@@ -47,15 +48,33 @@ export default function OrderHistoryScreen() {
         }
 
         try {
-            // Querying data straight from your new universal tracking view layout context
-            const { data, error } = await supabase
-                .from('user_universal_order_tracking')
-                .select('*')
-                .eq('client_id', userUid)
-                .order('created_at', { ascending: false });
+            // Shop role: show only direct in-app orders. The view isn't defined in the
+            // repo and we can't reach the live DB from here, so this is runtime-resilient:
+            // try shared_from='in_app_order'; if that column doesn't exist, fall back to
+            // the unfiltered query so the Orders screen never regresses.
+            const buildQuery = (withFilter: boolean) => {
+                let q = supabase
+                    .from('user_universal_order_tracking')
+                    .select('*')
+                    .eq('client_id', userUid);
+                if (withFilter) q = q.eq('shared_from', 'in_app_order');
+                return q.order('created_at', { ascending: false });
+            };
 
-            if (error) throw error;
-            if (data) setOrders(data as OrderTrackingItem[]);
+            if (getLens() === 'shop') {
+                let { data, error } = await buildQuery(true);
+                if (error) {
+                    const fallback = await buildQuery(false);
+                    data = fallback.data;
+                    error = fallback.error;
+                }
+                if (error) throw error;
+                if (data) setOrders(data as OrderTrackingItem[]);
+            } else {
+                const { data, error } = await buildQuery(false);
+                if (error) throw error;
+                if (data) setOrders(data as OrderTrackingItem[]);
+            }
         } catch (err) {
             console.error('Error fetching order tracking metrics:', err);
         } finally {
@@ -155,14 +174,15 @@ export default function OrderHistoryScreen() {
     if (loading) {
         return (
             <View style={[styles.centerLayout, { backgroundColor: '#F8F9FB' }]}>
-                <ActivityIndicator size="large" color={theme?.primary || '#005C8A'} />
+                <ActivityIndicator size="large" color={theme?.primary || '#155EEF'} />
             </View>
         );
     }
 
     return (
-        <SafeAreaView edges={['top']} style={styles.mainContainer}>
+        <SafeAreaView edges={hideHeader ? [] : ['top']} style={styles.mainContainer}>
             {/* Top Header Match Action Matrix */}
+            {!hideHeader && (
             <View style={styles.appBarFrame}>
                 <TouchableOpacity style={styles.iconTapArea}>
                     <Feather name="menu" size={24} color="#0F172A" />
@@ -172,6 +192,7 @@ export default function OrderHistoryScreen() {
                     <Feather name="search" size={22} color="#0F172A" />
                 </TouchableOpacity>
             </View>
+            )}
             <FlatList
                 data={orders}
                 keyExtractor={(item) => item.order_id}
@@ -205,7 +226,7 @@ const styles = StyleSheet.create({
         borderBottomColor: '#F1F5F9'
     },
     iconTapArea: { padding: 4, justifyContent: 'center', alignItems: 'center' },
-    appBarTitle: { fontSize: 20, fontWeight: '700', color: '#0A2540' },
+    appBarTitle: { fontSize: 20, fontWeight: '700', color: '#0B1220' },
     sectionHeaderRow: {
         flexDirection: 'row',
         justifyContent: 'space-between',
@@ -215,7 +236,7 @@ const styles = StyleSheet.create({
         marginBottom: 12
     },
     sectionTitle: { fontSize: 18, fontWeight: '700', color: '#0F172A' },
-    seeAllText: { fontSize: 14, fontWeight: '600', color: '#005C8A' },
+    seeAllText: { fontSize: 14, fontWeight: '600', color: '#155EEF' },
     listScrollPadding: { paddingHorizontal: 20, paddingBottom: 32, gap: 16 },
     orderCard: {
         backgroundColor: '#FFFFFF',

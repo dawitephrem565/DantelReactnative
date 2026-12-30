@@ -1,4 +1,5 @@
 import { Spacing } from '@/constants/theme';
+import { useAuth } from '@/context/AuthContext';
 import { useLanguage } from '@/context/LanguageContext';
 import { useTheme } from '@/hooks/use-theme';
 import {
@@ -9,6 +10,7 @@ import {
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Modal,
   SafeAreaView,
   ScrollView,
@@ -21,14 +23,12 @@ import Svg, { Path } from 'react-native-svg';
 
 // --- SERVICE OR SYSTEM INTERFACE LAYERS ---
 import { supabase } from '@/lib/supabaseClient';
+import { joinTelegram } from '@/lib/commerceApi';
 import StoreDashboardScreen from './StoreDashboardScreen';
 import StoreSetupWorkflow from './StoreSetupWorkflow';
 import { Platform, Linking } from 'react-native';
 
-// ✅ CORRECT IMPORT: Let Metro handle routing automatically behind the scenes
-import { getNativeUid } from '@/lib/authHelper';
-
-const TimerIllustration = ({ color = '#0c1b3a', size = 80 }) => (
+const TimerIllustration = ({ color = '#0B1220', size = 80 }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
     <Path d="M12 22c5.523 0 10-4.577 10-10S17.523 2 12 2 2 6.577 2 12s4.523 10 10 10z" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
     <Path d="M12 6v6l4 2" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
@@ -39,18 +39,37 @@ export default function SellScreen() {
   const theme = useTheme() as any;
   const { t } = useLanguage();
   const [checkingStore, setCheckingStore] = useState(true);
-  const [existingStoreId, setExistingStoreId] = useState<string | null>(null);
+  const [storeLookupError, setStoreLookupError] = useState(false);
+  const [storeLookupAttempt, setStoreLookupAttempt] = useState(0);
+  const [existingStoreIds, setExistingStoreIds] = useState<string[]>([]);
   const [isWorkflowModalVisible, setIsWorkflowModalVisible] = useState(false);
 
   // Modal notification fallback layer states
   const [isComingSoonVisible, setIsComingSoonVisible] = useState(false);
   const [activeFeatureTitle, setActiveFeatureTitle] = useState('');
 
-  // Gracefully handle user contexts across runtime environments
-  const userUid = getNativeUid();
+  const { user } = useAuth();
+  const userUid: string | null = user?.uid || user?.id || null;
+
+  const [joiningTelegram, setJoiningTelegram] = useState(false);
+  async function handleJoinTelegram() {
+    setJoiningTelegram(true);
+    try {
+      const { link } = await joinTelegram();
+      await Linking.openURL(link);
+    } catch (e: any) {
+      const code = e?.code || e?.message || '';
+      Alert.alert('Telegram', code === 'sign_in_required' ? 'Please sign in first.' : 'Could not start Telegram linking. Please try again.');
+    } finally {
+      setJoiningTelegram(false);
+    }
+  }
 
   useEffect(() => {
     async function checkUserStoreOwnership() {
+      setCheckingStore(true);
+      setStoreLookupError(false);
+      setExistingStoreIds([]);
       if (!userUid) {
         setCheckingStore(false);
         return;
@@ -61,22 +80,19 @@ export default function SellScreen() {
           .from('stores')
           .select('id')
           .eq('owner_id', userUid)
-          .maybeSingle();
+          .order('created_at', { ascending: true });
 
         if (error) throw error;
-
-        if (data) {
-          setExistingStoreId(data.id);
-        }
-      } catch (err) {
-        console.error('Error running Supabase verification query:', err);
+        setExistingStoreIds((data || []).map((store) => store.id));
+      } catch {
+        setStoreLookupError(true);
       } finally {
         setCheckingStore(false);
       }
     }
 
     checkUserStoreOwnership();
-  }, [userUid]);
+  }, [userUid, storeLookupAttempt]);
 
   const handleFeaturePress = (featureTitle: string) => {
     setActiveFeatureTitle(featureTitle);
@@ -94,24 +110,43 @@ export default function SellScreen() {
   const handleWorkflowFinished = (accountData: any) => {
     setIsWorkflowModalVisible(false);
     if (accountData?.storeId) {
-      setExistingStoreId(accountData.storeId);
+      setExistingStoreIds((current) => current.includes(accountData.storeId)
+        ? current
+        : [...current, accountData.storeId]);
     }
   };
 
   if (checkingStore) {
     return (
       <View style={[styles.centeredLoading, { backgroundColor: theme?.background || '#F9FAFB' }]}>
-        <ActivityIndicator size="large" color={theme?.primary || '#005C8A'} />
+        <ActivityIndicator size="large" color={theme?.primary || '#155EEF'} />
         <Text style={[styles.loadingText, { color: theme?.onSurfaceVariant || '#64748B' }]}>Loading configurations...</Text>
       </View>
     );
   }
 
-  // If store already exists, bypass the placeholder creation screen entirely
-  if (existingStoreId) {
+  if (storeLookupError) {
     return (
-      <SafeAreaView style={[styles.safeAreaFrame, { backgroundColor: '#F8F9FB' }]}>
-        <StoreDashboardScreen storeId={existingStoreId} ownerId={userUid || ''} />
+      <View style={[styles.centeredLoading, { backgroundColor: theme?.background || '#F9FAFB' }]}>
+        <Text style={[styles.loadingText, { color: theme?.onSurfaceVariant || '#64748B' }]}>
+          Could not load your stores. Check your connection and try again.
+        </Text>
+        <TouchableOpacity onPress={() => setStoreLookupAttempt((attempt) => attempt + 1)} activeOpacity={0.7}>
+          <Text style={[styles.loadingText, { color: theme?.primary || '#155EEF' }]}>Try Again</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  // If store already exists, bypass the placeholder creation screen entirely
+  if (existingStoreIds.length > 0) {
+    return (
+      <SafeAreaView style={[styles.safeAreaFrame, { backgroundColor: theme?.surface || '#F8F9FB' }]}>
+        <StoreDashboardScreen
+          storeId={existingStoreIds[0]}
+          storeIds={existingStoreIds}
+          ownerId={userUid || ''}
+        />
       </SafeAreaView>
     );
   }
@@ -125,8 +160,8 @@ export default function SellScreen() {
             <Text style={[styles.greetingText, { color: theme?.onSurface || '#0F172A' }]}>Hello, Dave Ephrem</Text>
             <Text style={[styles.subtitle, { color: theme?.onSurfaceVariant || '#64748B' }]}>Grow your business today</Text>
           </View>
-          <View style={[styles.avatarCircle, { backgroundColor: '#EEF2FF', borderColor: '#E0E7FF' }]}>
-            <Text style={[styles.avatarText, { color: '#005C8A' }]}>DE</Text>
+          <View style={[styles.avatarCircle, { backgroundColor: '#E0EAFF', borderColor: '#E0EAFF' }]}>
+            <Text style={[styles.avatarText, { color: '#155EEF' }]}>DE</Text>
           </View>
         </View>
 
@@ -134,15 +169,15 @@ export default function SellScreen() {
 
         <View style={{ paddingHorizontal: Spacing.lg, marginBottom: 20 }}>
           <TouchableOpacity
-            style={[styles.setupStoreSplashCardCallout, { borderColor: theme?.outlineVariant || '#E2E8F0' }]}
+            style={[styles.setupStoreSplashCardCallout, { backgroundColor: theme?.surface || '#FFFFFF', borderColor: theme?.outlineVariant || '#E2E8F0' }]}
             activeOpacity={0.8}
             onPress={() => setIsWorkflowModalVisible(true)}
           >
             <View style={styles.setupTextIconAlignerRow}>
-              <MaterialIcons name="storefront" size={28} color="#005C8A" />
+              <MaterialIcons name="storefront" size={28} color="#155EEF" />
               <View style={{ flex: 1 }}>
-                <Text style={styles.setupCardHeadlineText}>Create Your Digital Display Window</Text>
-                <Text style={styles.setupCardParagraphSub}>Set up your store context mapping to begin listing inventory merchandise items.</Text>
+                <Text style={[styles.setupCardHeadlineText, { color: theme?.onSurface || '#1E293B' }]}>Create Your Digital Display Window</Text>
+                <Text style={[styles.setupCardParagraphSub, { color: theme?.onSurfaceVariant || '#64748B' }]}>Set up your store context mapping to begin listing inventory merchandise items.</Text>
               </View>
             </View>
             <View style={styles.actionPromptButtonInlineLink}>
@@ -154,20 +189,28 @@ export default function SellScreen() {
 
         <Text style={[styles.sectionTitle, { color: theme?.onSurface || '#1E293B' }]}>Other Actions</Text>
         <View style={styles.gridContainer}>
-          <TouchableOpacity style={[styles.gridCard, { backgroundColor: '#FFFFFF', borderColor: '#E2E8F0' }]} activeOpacity={0.8} onPress={() => handleFeaturePress('Find Partner')}>
+          <TouchableOpacity style={[styles.gridCard, { backgroundColor: theme?.surface || '#FFFFFF', borderColor: theme?.outlineVariant || '#E2E8F0' }]} activeOpacity={0.8} onPress={() => handleFeaturePress('Find Partner')}>
             <View style={[styles.iconContainer, { backgroundColor: '#ECFDF5' }]}>
               <MaterialCommunityIcons name="account-group-outline" size={22} color="#059669" />
             </View>
-            <Text style={[styles.cardMainTitle, { color: '#0F172A' }]}>{t('find_partner')}</Text>
-            <Text style={[styles.cardSubTitle, { color: '#94A3B8' }]}>Collab & Grow</Text>
+            <Text style={[styles.cardMainTitle, { color: theme?.onSurface || '#0F172A' }]}>{t('find_partner')}</Text>
+            <Text style={[styles.cardSubTitle, { color: theme?.onSurfaceVariant || '#94A3B8' }]}>Collab & Grow</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity style={[styles.gridCard, { backgroundColor: '#FFFFFF', borderColor: '#E2E8F0' }]} activeOpacity={0.8} onPress={() => handleFeaturePress('Find Gigs')}>
+          <TouchableOpacity style={[styles.gridCard, { backgroundColor: theme?.surface || '#FFFFFF', borderColor: theme?.outlineVariant || '#E2E8F0' }]} activeOpacity={0.8} onPress={() => handleFeaturePress('Find Gigs')}>
             <View style={[styles.iconContainer, { backgroundColor: '#FFF7ED' }]}>
               <MaterialCommunityIcons name="folder-open-outline" size={20} color="#EA580C" />
             </View>
-            <Text style={[styles.cardMainTitle, { color: '#0F172A' }]}>{t('find_gigs')}</Text>
-            <Text style={[styles.cardSubTitle, { color: '#94A3B8' }]}>Service requests</Text>
+            <Text style={[styles.cardMainTitle, { color: theme?.onSurface || '#0F172A' }]}>{t('find_gigs')}</Text>
+            <Text style={[styles.cardSubTitle, { color: theme?.onSurfaceVariant || '#94A3B8' }]}>Service requests</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity style={[styles.gridCard, { backgroundColor: theme?.surface || '#FFFFFF', borderColor: theme?.outlineVariant || '#E2E8F0' }]} activeOpacity={0.8} disabled={joiningTelegram} onPress={handleJoinTelegram}>
+            <View style={[styles.iconContainer, { backgroundColor: '#E7F1FF' }]}>
+              <MaterialCommunityIcons name="send" size={22} color="#155EEF" />
+            </View>
+            <Text style={[styles.cardMainTitle, { color: theme?.onSurface || '#0F172A' }]}>{joiningTelegram ? 'Opening…' : 'Join Telegram'}</Text>
+            <Text style={[styles.cardSubTitle, { color: theme?.onSurfaceVariant || '#94A3B8' }]}>Link your channel & earn</Text>
           </TouchableOpacity>
         </View>
       </ScrollView>
@@ -189,13 +232,13 @@ export default function SellScreen() {
               <TimerIllustration color="#EF4444" size={60} />
               <ActivityIndicator size="small" color="#EF4444" style={styles.absoluteSpinnerRing} />
             </View>
-            <Text style={[styles.comingSoonHeadingText, { color: '#0F172A' }]}>{t('commission_soon')}</Text>
-            <Text style={[styles.comingSoonDescriptionPara, { color: '#64748B' }]}>{t('feature_available_soon')}</Text>
-            <TouchableOpacity style={[styles.bottomSheetCloseActionButton, { backgroundColor: '#005C8A' }]} activeOpacity={0.8} onPress={handleCheckUpdate}>
+            <Text style={[styles.comingSoonHeadingText, { color: theme?.onSurface || '#0F172A' }]}>{t('commission_soon')}</Text>
+            <Text style={[styles.comingSoonDescriptionPara, { color: theme?.onSurfaceVariant || '#64748B' }]}>{t('feature_available_soon')}</Text>
+            <TouchableOpacity style={[styles.bottomSheetCloseActionButton, { backgroundColor: '#155EEF' }]} activeOpacity={0.8} onPress={handleCheckUpdate}>
               <Text style={[styles.closeButtonLabelTextText, { color: '#FFFFFF' }]}>Check Update</Text>
             </TouchableOpacity>
             <TouchableOpacity style={{ marginTop: 16 }} activeOpacity={0.8} onPress={() => setIsComingSoonVisible(false)}>
-              <Text style={{ color: '#64748B', fontSize: 14, fontWeight: '600' }}>Cancel</Text>
+              <Text style={{ color: theme?.onSurfaceVariant || '#64748B', fontSize: 14, fontWeight: '600' }}>Cancel</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -221,11 +264,11 @@ const styles = StyleSheet.create({
   iconContainer: { width: 40, height: 40, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
   cardMainTitle: { fontSize: 14, fontWeight: '700', marginTop: 4 },
   cardSubTitle: { fontSize: 11, fontWeight: '400' },
-  setupStoreSplashCardCallout: { backgroundColor: '#FFFFFF', borderWidth: 1, borderRadius: 12, padding: 20, gap: 16, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.04, shadowRadius: 4, elevation: 2 },
+  setupStoreSplashCardCallout: { borderWidth: 1, borderRadius: 12, padding: 20, gap: 16, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.04, shadowRadius: 4, elevation: 2 },
   setupTextIconAlignerRow: { flexDirection: 'row', gap: 14, alignItems: 'flex-start' },
-  setupCardHeadlineText: { fontSize: 16, fontWeight: '700', color: '#1E293B', marginBottom: 4 },
-  setupCardParagraphSub: { fontSize: 13, color: '#64748B', lineHeight: 18 },
-  actionPromptButtonInlineLink: { height: 44, backgroundColor: '#005C8A', borderRadius: 8, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8 },
+  setupCardHeadlineText: { fontSize: 16, fontWeight: '700', marginBottom: 4 },
+  setupCardParagraphSub: { fontSize: 13, lineHeight: 18 },
+  actionPromptButtonInlineLink: { height: 44, backgroundColor: '#155EEF', borderRadius: 8, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8 },
   actionPromptButtonLabelText: { color: '#FFFFFF', fontSize: 14, fontWeight: '600' },
   bottomSheetOverlayBackdrop: { flex: 1, backgroundColor: 'rgba(10, 13, 20, 0.45)', justifyContent: 'flex-end' },
   backdropDismissTappableArea: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },

@@ -1,8 +1,9 @@
-import { Typography } from '@/constants/theme';
+import { Spacing, Typography } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useNavigation } from '@/context/NavigationContext';
+import { useLanguage } from '@/context/LanguageContext';
 import { MaterialCommunityIcons, MaterialIcons } from '@expo/vector-icons';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -10,7 +11,6 @@ import {
   Image,
   Linking,
   Modal,
-  Platform as RNPlatform,
   Platform,
   RefreshControl,
   ScrollView,
@@ -20,7 +20,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 interface APIProduct {
   id: string;
@@ -29,77 +29,88 @@ interface APIProduct {
   product_image: string;
   is_bulk: boolean;
   product_category?: string;
+  moq?: number;
 }
 
 const API_URL = 'https://dantel.org/mobileapi/newproductapi?select=*&order=created_at.desc&bulk=true';
-
 const { width } = Dimensions.get('window');
-const HORIZONTAL_PADDING = 16;
-const GRID_GAP = 12;
-const cardWidth = (width - (HORIZONTAL_PADDING * 2) - GRID_GAP) / 2;
+const CARD_GAP = 12;
+const SIDE_PADDING = 16;
+const CARD_WIDTH = (width - SIDE_PADDING * 2 - CARD_GAP) / 2;
 
 export default function ExploreScreen() {
-  // Cast context safely to bypass TypeScript object mapping validation errors
   const theme = useTheme() as any;
   const { navigateTo } = useNavigation();
+  const { t } = useLanguage();
   const [products, setProducts] = useState<APIProduct[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [refreshing, setRefreshing] = useState<boolean>(false);
-  const [showComingSoon, setShowComingSoon] = useState<boolean>(false);
-  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [showComingSoon, setShowComingSoon] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const shimmerAnim = useRef(new Animated.Value(0.3)).current;
+
+  useEffect(() => {
+    if (loading) {
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(shimmerAnim, { toValue: 1, duration: 800, useNativeDriver: true }),
+          Animated.timing(shimmerAnim, { toValue: 0.3, duration: 800, useNativeDriver: true })
+        ])
+      ).start();
+    }
+  }, [loading]);
+
+  const shimmerStyle = {
+    opacity: shimmerAnim,
+    backgroundColor: theme?.surfaceContainerHighest || '#e2e2e5',
+  };
+  const shimmerImageStyle = {
+    opacity: shimmerAnim,
+    backgroundColor: theme?.surfaceContainerHigh || '#e8e8ea',
+  };
 
   const fetchBulkProducts = useCallback(async () => {
     try {
       const response = await fetch(API_URL);
       const data = await response.json();
       const fetchedItems: APIProduct[] = data.selection_search_product ?? [];
-
-      // Ensure state updates strictly track bulk entries from response arrays
       const bulkItems = fetchedItems.filter((product: any) => product.is_bulk === true);
       setProducts(bulkItems);
     } catch (error) {
-      console.error('Error handling catalog synchronization operations:', error);
+      console.error('Error fetching bulk products:', error);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
   }, []);
 
-  useEffect(() => {
-    fetchBulkProducts();
-  }, [fetchBulkProducts]);
+  useEffect(() => { fetchBulkProducts(); }, [fetchBulkProducts]);
 
   const handleOnRefresh = () => {
     setRefreshing(true);
     fetchBulkProducts();
   };
 
-  // Safe search match parsing routine
   const filteredProducts = products.filter(product =>
     product.product_name?.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
   return (
-    <View style={[styles.mainShell, { backgroundColor: '#F8F9FA' }]}>
+    <View style={[styles.screen, { backgroundColor: theme?.surface || '#f9f9fc' }]}>
       <ScrollView
-        style={styles.scrollCanvas}
         showsVerticalScrollIndicator={false}
         refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={handleOnRefresh}
-            tintColor={theme?.primary || '#0B6694'}
-          />
+          <RefreshControl refreshing={refreshing} onRefresh={handleOnRefresh} tintColor={theme?.primary || '#155EEF'} />
         }
       >
-        {/* Search Layout Box Header Module */}
-        <View style={styles.searchSectionArea}>
-          <View style={[styles.searchPillContainer, { backgroundColor: '#F1F3F5', borderColor: '#E4E7EB' }]}>
-            <MaterialIcons name="search" color="#7A869A" size={20} style={styles.searchIconSpacing} />
+        {/* Search */}
+        <View style={styles.searchSection}>
+          <View style={[styles.searchBar, { backgroundColor: theme?.surfaceContainerHigh || '#e8e8ea', borderColor: theme?.outlineVariant || '#c0c7d0' }]}>
+            <MaterialIcons name="search" size={20} color={theme?.outline || '#717880'} />
             <TextInput
-              style={[styles.searchFieldInput, { color: '#172B4D' }]}
-              placeholder="Search bulk products..."
-              placeholderTextColor="#7A869A"
+              style={[styles.searchInput, { color: theme?.onSurface || '#1a1c1e' }]}
+              placeholder={t('search_bulk') || 'Search bulk products...'}
+              placeholderTextColor={theme?.outline || '#717880'}
               value={searchQuery}
               onChangeText={setSearchQuery}
               autoCapitalize="none"
@@ -108,124 +119,137 @@ export default function ExploreScreen() {
           </View>
         </View>
 
-        {/* AI SOURCING HERO PANEL - Matches image_6d299b.jpg styling parameters exactly */}
-        <View style={[styles.aiSourcingHeroCard, { backgroundColor: '#005C8A' }]}>
-          <View style={styles.aiSourcingTextContentBlock}>
-            <View style={styles.aiTagLabelRow}>
-              <MaterialCommunityIcons name="auto-fix" color="#A3D7FC" size={14} />
-              <Text style={styles.aiTagLabelTextString}>AI SOURCING</Text>
+        {/* AI Sourcing */}
+        <View style={[styles.heroCard, { backgroundColor: theme?.primaryContainer || '#155EEF' }]}>
+          <View style={styles.heroContent}>
+            <View style={styles.heroBadgeRow}>
+              <MaterialCommunityIcons name="auto-fix" size={14} color={theme?.onPrimaryContainer || '#AFC6FF'} />
+              <Text style={[styles.heroBadgeText, { color: theme?.onPrimaryContainer || '#AFC6FF' }]}>AI SOURCING</Text>
             </View>
-
-            <Text style={styles.aiHeroHeadlineTitle}>Ask Dantel Assistant</Text>
-            <Text style={styles.aiHeroBodyDescriptionParagraph}>
-              Describe any product in detail, and our AI will source the best bulk prices globally for you.
+            <Text style={[styles.heroTitle, { color: theme?.onPrimary || '#ffffff' }]}>{t('ai_hero_title') || 'Ask Dantel Assistant'}</Text>
+            <Text style={[styles.heroDesc, { color: theme?.onPrimaryContainer || '#AFC6FF' }]}>
+              {t('ai_hero_desc') || 'Describe any product in detail, and our AI will source the best bulk prices globally for you.'}
             </Text>
-
-            <TouchableOpacity style={styles.aiActionButtonWhitePill} activeOpacity={0.9} onPress={() => setShowComingSoon(true)}>
-              <Text style={styles.aiActionButtonLabelStringText}>Start Sourcing</Text>
+            <TouchableOpacity style={styles.heroBtn} activeOpacity={0.85} onPress={() => setShowComingSoon(true)}>
+              <Text style={styles.heroBtnText}>{t('start_sourcing') || 'Start Sourcing'}</Text>
             </TouchableOpacity>
           </View>
-
-          {/* Decorative Bottom Layer Robot Watermark Matrix Icon Background */}
-          <View style={styles.absoluteWatermarkIconFrameContainer}>
-            <MaterialCommunityIcons name="robot" size={110} color="rgba(255, 255, 255, 0.12)" />
+          <View style={styles.heroGraphic}>
+            <MaterialCommunityIcons name="robot" size={100} color={theme?.onPrimary || '#ffffff'} style={{ opacity: 0.1 }} />
           </View>
         </View>
 
-        {/* Main Products Grid Structure Rendering Entry point */}
+        {/* Section Header */}
+        {filteredProducts.length > 0 && (
+          <View style={styles.sectionHeader}>
+            <Text style={[styles.sectionTitle, { color: theme?.onSurface || '#1a1c1e' }]}>
+              {t('bulk_products') || 'Bulk Products'}
+            </Text>
+            <Text style={[styles.sectionCount, { color: theme?.outline || '#717880' }]}>
+              {filteredProducts.length} {t('items') || 'items'}
+            </Text>
+          </View>
+        )}
+
+        {/* Products */}
         {loading ? (
-          <View style={styles.loaderFallbackPlaceholderViewBox}>
-            <ActivityIndicator size="small" color={theme?.primary || '#005C8A'} />
+          <View style={styles.grid}>
+            {[1, 2, 3, 4].map((key) => (
+              <View key={key} style={[styles.card, { backgroundColor: theme?.surface || '#ffffff', overflow: 'hidden' }]}>
+                <Animated.View style={[{ width: '100%', aspectRatio: 1 }, shimmerImageStyle]} />
+                <View style={styles.cardBody}>
+                  <Animated.View style={[{ width: '50%', height: 9, borderRadius: 3, marginBottom: 4 }, shimmerStyle]} />
+                  <Animated.View style={[{ width: '85%', height: 13, borderRadius: 3, marginBottom: 6 }, shimmerStyle]} />
+                  <View style={styles.cardFooter}>
+                    <Animated.View style={[{ width: 60, height: 15, borderRadius: 3 }, shimmerStyle]} />
+                    <Animated.View style={[{ width: 40, height: 10, borderRadius: 3 }, shimmerStyle]} />
+                  </View>
+                </View>
+              </View>
+            ))}
           </View>
         ) : filteredProducts.length === 0 ? (
-          <View style={styles.loaderFallbackPlaceholderViewBox}>
-            <Text style={{ color: '#7A869A', ...Typography.bodyMd }}>No items found match selection parameters.</Text>
+          <View style={styles.centerBox}>
+            <MaterialCommunityIcons name="package-variant-closed" size={48} color={theme?.outlineVariant || '#c0c7d0'} />
+            <Text style={[styles.emptyText, { color: theme?.outline || '#717880' }]}>{t('no_bulk_items') || 'No bulk products found'}</Text>
           </View>
         ) : (
-          <View style={styles.masonryDoubleColumnProductGrid}>
+          <View style={styles.grid}>
             {filteredProducts.map((item) => (
-              <TouchableOpacity 
-                key={item.id} 
-                style={styles.wholesaleProductItemCardElement}
-                activeOpacity={0.85}
+              <TouchableOpacity
+                key={item.id}
+                style={[styles.card, { backgroundColor: theme?.surface || '#ffffff' }]}
+                activeOpacity={0.92}
                 onPress={() => navigateTo('bulk_order_details', item)}
               >
-
-                {/* Visual Thumbnail Rendering Canvas Wrapper Area */}
-                <View style={[styles.cardMediaCanvasAssetFrame, { backgroundColor: '#FFFFFF' }]}>
+                {/* Image */}
+                <View style={[styles.imageWrap, { backgroundColor: theme?.surfaceContainerLow || '#f3f3f6' }]}>
                   {item.product_image ? (
-                    <Image source={{ uri: item.product_image }} style={styles.actualProductThumbnailGraphic} />
+                    <Image source={{ uri: item.product_image }} style={styles.image} />
                   ) : (
-                    <View style={styles.fallbackAssetGraphicPlaceholderSquare} />
+                    <View style={[styles.imageFallback, { backgroundColor: theme?.surfaceContainerHigh || '#e8e8ea' }]}>
+                      <MaterialCommunityIcons name="image-outline" size={28} color={theme?.outline || '#717880'} />
+                    </View>
                   )}
-
-                  {/* Amharic Localized High Contrast Wholesale Badge Flag - matches reference image[cite: 5] */}
-                  <View style={[styles.amharicWholesaleFlagBadgeLabel, { backgroundColor: '#004C73' }]}>
-                    <Text style={styles.amharicWholesaleStringTextBody}>በጅምላ</Text>
+                  <View style={[styles.badge, { backgroundColor: theme?.primary || '#155EEF' }]}>
+                    <Text style={styles.badgeText}>በጅምላ</Text>
                   </View>
-
-                  {/* Absolute Floating Quick Action Add-to-Cart Circle shortcut */}
-                  <TouchableOpacity
-                    style={styles.floatingQuickAddToCartOverlayButtonCircle}
-                    activeOpacity={0.85}
-                    onPress={() => alert(`${item.product_name} selected for batch allocation setup.`)}
-                  >
-                    <MaterialCommunityIcons name="cart-outline" color="#005C8A" size={16} />
-                  </TouchableOpacity>
                 </View>
 
-                {/* Informative Text Profile Metrics block */}
-                <View style={styles.cardProductDescriptionMetadataLabelsBlock}>
-                  <Text numberOfLines={1} style={styles.uppercaseCardCategoryClassificationHeaderLabel}>
+                {/* Info */}
+                <View style={styles.cardBody}>
+                  <Text style={[styles.category, { color: theme?.outline || '#717880' }]} numberOfLines={1}>
                     {item.product_category ? item.product_category.toUpperCase() : 'WHOLESALE'}
                   </Text>
-
-                  <Text numberOfLines={1} style={styles.productTruncatedNameHeaderLabelStringText}>
+                  <Text style={[styles.name, { color: theme?.onSurface || '#1a1c1e' }]} numberOfLines={1}>
                     {item.product_name}
                   </Text>
-
-                  <Text style={styles.productWholesaleFinancialPriceStringLabelValuation}>
-                    Br {item.product_price ? item.product_price.toLocaleString() : '0'}
-                  </Text>
+                  <View style={styles.cardFooter}>
+                    <Text style={[styles.price, { color: theme?.primary || '#155EEF' }]}>
+                      Br {item.product_price?.toLocaleString() || '0'}
+                    </Text>
+                    <Text style={[styles.moq, { color: theme?.outline || '#717880' }]}>
+                      MOQ {item.moq || 10}
+                    </Text>
+                  </View>
                 </View>
-
               </TouchableOpacity>
             ))}
           </View>
         )}
 
-        <View style={styles.bottomVerticalScrollPaddingSpacerBlock} />
+        <View style={styles.bottomSpacer} />
       </ScrollView>
 
-      {/* AI Assistant Floating Action Button */}
+      {/* FAB */}
       <TouchableOpacity
-        style={[styles.stickyAssistantFloatingActionButtonFAB, { backgroundColor: '#003350' }]}
-        activeOpacity={0.9}
+        style={[styles.fab, { backgroundColor: theme?.primary || '#155EEF' }]}
+        activeOpacity={0.85}
         onPress={() => setShowComingSoon(true)}
       >
-        <MaterialCommunityIcons name="robot" color="#FFFFFF" size={24} />
+        <MaterialCommunityIcons name="robot" size={22} color="#ffffff" />
       </TouchableOpacity>
 
-      {/* Coming Soon Bottom Sheet */}
+      {/* Coming Soon Modal */}
       <Modal visible={showComingSoon} animationType="slide" transparent>
         <View style={styles.modalBackdrop}>
-          <SafeAreaView edges={['bottom']} style={styles.comingSoonSheet}>
-            <View style={styles.sheetHandle} />
-            <MaterialCommunityIcons name="robot-outline" size={64} color="#005C8A" style={{ alignSelf: 'center', marginBottom: 16 }} />
-            <Text style={styles.comingSoonTitle}>Coming Soon</Text>
-            <Text style={styles.comingSoonMessage}>
+          <SafeAreaView edges={['bottom']} style={[styles.sheet, { backgroundColor: theme?.surface || '#ffffff' }]}>
+            <View style={[styles.sheetHandle, { backgroundColor: theme?.outlineVariant || '#c0c7d0' }]} />
+            <MaterialCommunityIcons name="robot-outline" size={56} color={theme?.primary || '#155EEF'} style={{ alignSelf: 'center', marginBottom: 16 }} />
+            <Text style={[styles.sheetTitle, { color: theme?.onSurface || '#1a1c1e' }]}>Coming Soon</Text>
+            <Text style={[styles.sheetDesc, { color: theme?.onSurfaceVariant || '#41474f' }]}>
               Dantel will soon help you find the best products in the market with AI sourcing. Stay tuned!
             </Text>
-            <TouchableOpacity style={styles.updateBtn} onPress={() => {
-              const url = Platform.OS === 'ios' 
-                ? 'https://apps.apple.com/us/app/dantel/id6499196586' 
+            <TouchableOpacity style={[styles.sheetPrimaryBtn, { backgroundColor: theme?.primary || '#155EEF' }]} onPress={() => {
+              const url = Platform.OS === 'ios'
+                ? 'https://apps.apple.com/us/app/dantel/id6499196586'
                 : 'https://play.google.com/store/apps/details?id=com.filenber.Pulto&hl=en';
               Linking.openURL(url);
             }}>
-              <Text style={styles.updateBtnText}>Check Update</Text>
+              <Text style={styles.sheetPrimaryBtnText}>Check Update</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.closeBtn} onPress={() => setShowComingSoon(false)}>
-              <Text style={styles.closeBtnText}>Close</Text>
+            <TouchableOpacity style={[styles.sheetCloseBtn, { borderColor: theme?.outlineVariant || '#c0c7d0' }]} onPress={() => setShowComingSoon(false)}>
+              <Text style={[styles.sheetCloseBtnText, { color: theme?.onSurface || '#1a1c1e' }]}>Close</Text>
             </TouchableOpacity>
           </SafeAreaView>
         </View>
@@ -235,200 +259,262 @@ export default function ExploreScreen() {
 }
 
 const styles = StyleSheet.create({
-  mainShell: {
+  screen: {
     flex: 1,
   },
-  scrollCanvas: {
-    flex: 1,
-  },
-  searchSectionArea: {
-    paddingHorizontal: HORIZONTAL_PADDING,
+  searchSection: {
+    paddingHorizontal: SIDE_PADDING,
     paddingTop: Platform.OS === 'ios' ? 12 : 16,
     marginBottom: 16,
   },
-  searchPillContainer: {
-    height: 46,
-    borderRadius: 10,
+  searchBar: {
+    height: 44,
+    borderRadius: 12,
     borderWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 12,
+    gap: 8,
   },
-  searchIconSpacing: {
-    marginRight: 8,
-  },
-  searchFieldInput: {
+  searchInput: {
     flex: 1,
     height: '100%',
-    ...Typography.bodyMd,
     fontSize: 14,
+    fontFamily: 'Inter_400Regular',
     paddingVertical: 0,
   },
-  aiSourcingHeroCard: {
-    marginHorizontal: HORIZONTAL_PADDING,
-    borderRadius: 12,
+  heroCard: {
+    marginHorizontal: SIDE_PADDING,
+    borderRadius: 16,
     padding: 20,
     position: 'relative',
     overflow: 'hidden',
-    marginBottom: 20,
+    marginBottom: 24,
   },
-  aiSourcingTextContentBlock: {
+  heroContent: {
     zIndex: 3,
-    width: '75%',
+    width: '72%',
     alignItems: 'flex-start',
   },
-  aiTagLabelRow: {
+  heroBadgeRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    marginBottom: 8,
+    marginBottom: 10,
   },
-  aiTagLabelTextString: {
-    fontSize: 11,
+  heroBadgeText: {
+    fontSize: 10,
     fontWeight: '700',
-    color: '#A3D7FC',
-    letterSpacing: 0.5,
+    letterSpacing: 0.8,
   },
-  aiHeroHeadlineTitle: {
+  heroTitle: {
     fontSize: 20,
-    fontWeight: '700',
-    color: '#FFFFFF',
+    fontFamily: 'Inter_700Bold',
     marginBottom: 6,
+    letterSpacing: -0.3,
   },
-  aiHeroBodyDescriptionParagraph: {
+  heroDesc: {
     fontSize: 13,
     lineHeight: 18,
-    color: '#E1F0FA',
     marginBottom: 16,
+    fontFamily: 'Inter_400Regular',
   },
-  aiActionButtonWhitePill: {
-    backgroundColor: '#FFFFFF',
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-    borderRadius: 20,
+  heroBtn: {
+    backgroundColor: '#ffffff',
+    paddingVertical: 9,
+    paddingHorizontal: 18,
+    borderRadius: 999,
   },
-  aiActionButtonLabelStringText: {
-    fontSize: 12,
+  heroBtnText: {
+    fontSize: 13,
     fontWeight: '700',
-    color: '#005C8A',
+    color: '#155EEF',
+    fontFamily: 'Inter_700Bold',
   },
-  absoluteWatermarkIconFrameContainer: {
+  heroGraphic: {
     position: 'absolute',
     bottom: -15,
     right: -10,
     zIndex: 1,
   },
-  masonryDoubleColumnProductGrid: {
+  sectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: SIDE_PADDING,
+    marginBottom: 12,
+  },
+  sectionTitle: {
+    fontSize: 18,
+    fontFamily: 'Inter_700Bold',
+    letterSpacing: -0.3,
+  },
+  sectionCount: {
+    fontSize: 12,
+    fontFamily: 'Inter_500Medium',
+  },
+  grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    paddingHorizontal: HORIZONTAL_PADDING,
-    gap: GRID_GAP,
+    paddingHorizontal: SIDE_PADDING,
+    gap: CARD_GAP,
   },
-  wholesaleProductItemCardElement: {
-    width: cardWidth,
-    marginBottom: 16,
-  },
-  cardMediaCanvasAssetFrame: {
-    width: '100%',
-    aspectRatio: 0.95,
-    borderRadius: 8,
+  card: {
+    width: CARD_WIDTH,
+    marginBottom: 4,
+    borderRadius: 14,
     overflow: 'hidden',
-    position: 'relative',
-    borderWidth: 1,
-    borderColor: '#E4E7EB',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
   },
-  actualProductThumbnailGraphic: {
+  imageWrap: {
+    width: '100%',
+    aspectRatio: 1,
+    position: 'relative',
+  },
+  image: {
     width: '100%',
     height: '100%',
     resizeMode: 'cover',
   },
-  fallbackAssetGraphicPlaceholderSquare: {
+  imageFallback: {
     width: '100%',
     height: '100%',
-    backgroundColor: '#E4E7EB',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
-  amharicWholesaleFlagBadgeLabel: {
+  badge: {
     position: 'absolute',
     top: 8,
     left: 8,
     paddingVertical: 3,
-    paddingHorizontal: 6,
-    borderRadius: 4,
+    paddingHorizontal: 8,
+    borderRadius: 6,
   },
-  amharicWholesaleStringTextBody: {
+  badgeText: {
     fontSize: 9,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: '#ffffff',
+    fontFamily: 'Inter_700Bold',
   },
-  floatingQuickAddToCartOverlayButtonCircle: {
-    position: 'absolute',
-    bottom: 8,
-    right: 8,
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#FFFFFF',
-    justifyContent: 'center',
+  cardBody: {
+    padding: 10,
+    gap: 2,
+  },
+  category: {
+    fontSize: 9,
+    fontWeight: '600',
+    letterSpacing: 0.5,
+    fontFamily: 'Inter_600SemiBold',
+    marginBottom: 1,
+  },
+  name: {
+    fontSize: 13,
+    fontWeight: '600',
+    fontFamily: 'Inter_600SemiBold',
+    marginBottom: 4,
+  },
+  cardFooter: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 3,
-    elevation: 3,
   },
-  cardProductDescriptionMetadataLabelsBlock: {
-    paddingVertical: 6,
-    paddingHorizontal: 2,
-  },
-  uppercaseCardCategoryClassificationHeaderLabel: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: '#7A869A',
-    letterSpacing: 0.3,
-    marginBottom: 2,
-  },
-  productTruncatedNameHeaderLabelStringText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#172B4D',
-    marginBottom: 3,
-  },
-  productWholesaleFinancialPriceStringLabelValuation: {
+  price: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#003350',
+    fontFamily: 'Inter_700Bold',
   },
-  loaderFallbackPlaceholderViewBox: {
-    paddingVertical: 60,
+  moq: {
+    fontSize: 10,
+    fontWeight: '500',
+    fontFamily: 'Inter_500Medium',
+  },
+  centerBox: {
+    paddingVertical: 80,
     justifyContent: 'center',
     alignItems: 'center',
+    gap: 12,
   },
-  bottomVerticalScrollPaddingSpacerBlock: {
+  emptyText: {
+    fontSize: 14,
+    fontFamily: 'Inter_500Medium',
+  },
+  bottomSpacer: {
     height: 110,
   },
-  stickyAssistantFloatingActionButtonFAB: {
+  fab: {
     position: 'absolute',
     bottom: 24,
     right: 16,
-    width: 52,
-    height: 52,
-    borderRadius: 26,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: '#000000',
+    shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 5,
+    shadowOpacity: 0.15,
+    shadowRadius: 6,
     elevation: 6,
     zIndex: 99,
   },
-  modalBackdrop: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.4)', justifyContent: 'flex-end' },
-  comingSoonSheet: { backgroundColor: '#FFFFFF', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 24, alignItems: 'center' },
-  sheetHandle: { width: 40, height: 4, borderRadius: 2, backgroundColor: '#CBD5E1', alignSelf: 'center', marginBottom: 24 },
-  comingSoonTitle: { fontSize: 20, fontWeight: '800', color: '#0F172A', marginBottom: 12 },
-  comingSoonMessage: { fontSize: 14, color: '#64748B', textAlign: 'center', marginBottom: 24, lineHeight: 22 },
-  updateBtn: { width: '100%', backgroundColor: '#005C8A', paddingVertical: 14, borderRadius: 12, alignItems: 'center', marginBottom: 12 },
-  updateBtnText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
-  closeBtn: { width: '100%', backgroundColor: '#F1F5F9', paddingVertical: 14, borderRadius: 12, alignItems: 'center' },
-  closeBtnText: { color: '#0F172A', fontSize: 16, fontWeight: '600' }
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.4)',
+    justifyContent: 'flex-end',
+  },
+  sheet: {
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 24,
+    alignItems: 'center',
+  },
+  sheetHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    alignSelf: 'center',
+    marginBottom: 24,
+  },
+  sheetTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+    fontFamily: 'Inter_700Bold',
+    marginBottom: 12,
+  },
+  sheetDesc: {
+    fontSize: 14,
+    textAlign: 'center',
+    marginBottom: 24,
+    lineHeight: 22,
+    fontFamily: 'Inter_400Regular',
+  },
+  sheetPrimaryBtn: {
+    width: '100%',
+    paddingVertical: 14,
+    borderRadius: 14,
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  sheetPrimaryBtnText: {
+    color: '#ffffff',
+    fontSize: 16,
+    fontWeight: '700',
+    fontFamily: 'Inter_700Bold',
+  },
+  sheetCloseBtn: {
+    width: '100%',
+    paddingVertical: 14,
+    borderRadius: 14,
+    borderWidth: 1,
+    alignItems: 'center',
+  },
+  sheetCloseBtnText: {
+    fontSize: 16,
+    fontWeight: '600',
+    fontFamily: 'Inter_600SemiBold',
+  },
 });

@@ -1,0 +1,17 @@
+{
+  "applinks": {
+    "apps": [],
+    "details": [
+      {
+        "appID": "LHST23CUT6.com.filenber.Pulto",
+        "paths": ["/treat", "/treat/*", "/treat.html"]
+      }
+    ]
+  },
+  "activitycontinuation": {
+    "apps": ["LHST23CUT6.com.filenber.Pulto"]
+  },
+  "webcredentials": {
+    "apps": ["LHST23CUT6.com.filenber.Pulto"]
+  }
+}

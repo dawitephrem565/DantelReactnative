@@ -18,6 +18,7 @@ interface ShareBottomSheetProps {
   imageUrl?: string;
   productName?: string;
   productDescription?: string;
+  price?: number;
   product?: any;
 }
 
@@ -27,6 +28,7 @@ export const ShareBottomSheet: React.FC<ShareBottomSheetProps> = ({
   imageUrl,
   productName,
   productDescription,
+  price,
   product,
 }) => {
   const [progress, setProgress] = useState(0);
@@ -67,7 +69,15 @@ export const ShareBottomSheet: React.FC<ShareBottomSheetProps> = ({
       return;
     }
 
-    const message = `${effectiveTitle}${effectiveDescription ? `\n\n${effectiveDescription}` : ''}`;
+    const priceLine =
+      price != null && Number.isFinite(Number(price))
+        ? `💵 Br ${Number(price).toLocaleString('en-ET', { maximumFractionDigits: 0 })} · Cash on delivery\n`
+        : '';
+    const message =
+      `🔥 ${effectiveTitle}\n` +
+      priceLine +
+      (effectiveDescription ? `\n${effectiveDescription}\n` : '') +
+      `\nOrder on Dantel 👉 https://dantel.org`;
 
     try {
       await Share.share(

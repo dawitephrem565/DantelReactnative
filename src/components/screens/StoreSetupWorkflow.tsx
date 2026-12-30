@@ -210,7 +210,7 @@ export default function StoreSetupWorkflow({
 
                     {currentStep === 3 && (
                         <View style={{ alignItems: 'center', paddingTop: 20 }}>
-                            <MaterialIcons name="verified-user" size={64} color="#005C8A" />
+                            <MaterialIcons name="verified-user" size={64} color="#155EEF" />
                             <Text style={[styles.stepTitleLabelString, { textAlign: 'center', marginTop: 16 }]}>Ready to Launch Display Window!</Text>
                             <Text style={[styles.stepSubtitleLabelString, { textAlign: 'center', paddingHorizontal: 12 }]}>
                                 Confirm your selections to write your entry payload mappings to the operational distribution cloud servers.
@@ -278,14 +278,14 @@ const styles = StyleSheet.create({
     workflowMainWrapperFrame: { flex: 1, backgroundColor: '#FFFFFF' },
     headerControlBarActionBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: Platform.OS === 'ios' ? 60 : 20, height: Platform.OS === 'ios' ? 104 : 64, borderBottomWidth: 1, borderColor: '#F1F5F9' },
     progressBarWrapperTrack: { flex: 1, height: 6, backgroundColor: '#E2E8F0', borderRadius: 3, marginHorizontal: 20 },
-    progressBarFilledProgressPercentage: { height: '100%', backgroundColor: '#005C8A', borderRadius: 3 },
+    progressBarFilledProgressPercentage: { height: '100%', backgroundColor: '#155EEF', borderRadius: 3 },
     scrollBodyContainer: { flex: 1, paddingHorizontal: 24, paddingTop: 24 },
     stepTitleLabelString: { fontSize: 22, fontWeight: '700', color: '#1A202C', letterSpacing: -0.3 },
     stepSubtitleLabelString: { fontSize: 13, color: '#718096', marginTop: 6, marginBottom: 24, lineHeight: 18 },
     formInputFieldLabelHeader: { fontSize: 13, fontWeight: '600', color: '#4A5568', marginTop: 16, marginBottom: 6 },
     formTextInputFieldBoxWrapper: { height: 46, borderRadius: 6, borderWidth: 1, borderColor: '#E2E8F0', paddingHorizontal: 12, fontSize: 14, color: '#1A202C', backgroundColor: '#FFFFFF', justifyContent: 'center' },
     dropdownSelectTouchable: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-    workflowExecutionActionTriggerButton: { height: 46, backgroundColor: '#005C8A', borderRadius: 6, justifyContent: 'center', alignItems: 'center', marginTop: 28, marginBottom: 40 },
+    workflowExecutionActionTriggerButton: { height: 46, backgroundColor: '#155EEF', borderRadius: 6, justifyContent: 'center', alignItems: 'center', marginTop: 28, marginBottom: 40 },
     actionTriggerLabelString: { fontSize: 14, fontWeight: '700', color: '#FFFFFF' },
     pickerBackdropDimBlurBackground: { flex: 1, backgroundColor: 'rgba(0,0,0,0.3)', justifyContent: 'center', alignItems: 'center', paddingHorizontal: 36 },
     pickerContainerCardElement: { width: '100%', backgroundColor: '#FFFFFF', borderRadius: Shapes.xl, padding: 24, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.1, shadowRadius: 12, elevation: 5 },

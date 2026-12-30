@@ -42,7 +42,7 @@ export function CustomTabList(props: TabListProps) {
 
   return (
     <View style={styles.tabListContainer}>
-      <ThemedView type="backgroundElement" style={styles.innerContainer}>
+      <ThemedView type="surfaceContainerLow" style={styles.innerContainer}>
         <ThemedText type="smallBold" style={styles.brandText}>
           Dantel
         </ThemedText>
@@ -53,7 +53,7 @@ export function CustomTabList(props: TabListProps) {
           <Pressable style={styles.externalPressable}>
             <ThemedText type="link">Docs</ThemedText>
             <SymbolView
-              tintColor={colors.text}
+              tintColor={colors.onSurface}
               name={{ ios: 'arrow.up.right.square', web: 'link' }}
               size={12}
             />
@@ -69,11 +69,10 @@ export function TabButton({ children, isFocused, ...props }: TabTriggerSlotProps
   return (
     <Pressable {...props} style={({ pressed }) => pressed && styles.pressed}>
       <ThemedView
-        type={isFocused ? 'backgroundSelected' : 'backgroundElement'}
+        type={isFocused ? 'primaryContainer' : 'surfaceContainerLow'}
         style={styles.tabButtonView}
       >
-        {/* Fixed: Wrapped the inner theme text string attribute token cleanly */}
-        <ThemedText type="small" themeColor={(isFocused ? 'text' : 'textSecondary') as any}>
+        <ThemedText type="small" themeColor={isFocused ? 'onSurface' : 'onSurfaceVariant'}>
           {children}
         </ThemedText>
       </ThemedView>

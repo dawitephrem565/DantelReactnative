@@ -16,5 +16,10 @@
     "**/*.tsx",
     ".expo/types/**/*.ts",
     "expo-env.d.ts"
+  ],
+  "exclude": [
+    "challenge-friend",
+    "supabase/functions",
+    "src/features/goal-challenge/__tests__"
   ]
 }
